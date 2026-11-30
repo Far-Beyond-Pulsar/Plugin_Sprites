@@ -8,6 +8,7 @@ license = "MPL-2.0"
 [dependencies]
 helio-scene-join = { workspace = true }
 helio-frame-api = { workspace = true }
+helio-settings = { workspace = true }
 helio-feature-api = { workspace = true }
 helio-pass-sprite-cull = { workspace = true }
 pulsar_reflection = { workspace = true }

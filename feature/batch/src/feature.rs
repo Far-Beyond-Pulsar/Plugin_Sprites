@@ -7,7 +7,8 @@ use helio_pass_sprite_cull::SpriteCullPass;
 
 use crate::SpriteBatchPass;
 
-/// Most sprites the overlay draws at once.
+/// Most sprites the overlay draws at once, unless the host says otherwise
+/// ([`crate::SpriteSettings`]).
 pub const MAX_VISIBLE_SPRITES: u32 = 16_384;
 
 /// The scene's 2D sprites ([`crate`]): culled and sorted by their Z index on
@@ -53,7 +54,12 @@ impl Feature for SpriteFeature {
                         batch.instances_buffer(),
                         batch.alive_buffer(),
                         1,
-                        MAX_VISIBLE_SPRITES,
+                        build
+                            .env
+                            .setting::<crate::SpriteSettings>()
+                            .copied()
+                            .unwrap_or_default()
+                            .max_visible,
                     )
                     .skip_while_empty();
                     cull.set_view_rect([0.0, 0.0], half);

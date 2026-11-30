@@ -7,6 +7,14 @@ use engine_backend::subsystems::render::RenderFeatureRegistration;
 use helio_component::texture_assets::TextureBindingRegistration;
 use sprites_component::SpriteComponent;
 
+/// The overlay's settings from the project's `sprites` settings.
+fn configure_renderer(config: helio::RendererConfig) -> helio::RendererConfig {
+    use engine_backend::subsystems::render::helio_renderer::project_settings;
+    config.with_feature(helio_pass_sprite_batch::SpriteSettings::from_settings(
+        &project_settings::resolved(&helio_pass_sprite_batch::SPRITES),
+    ))
+}
+
 /// Everything the sprites plugin registers for a game.
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
     // ── Component classes ───────────────────────────────────────────────────
@@ -32,8 +40,16 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
     p.add(RenderFeatureRegistration {
         origin: p.origin(),
         features: sprites_component::render_features,
-        configure: |config| config,
+        configure: configure_renderer,
     });
+
+    // The project's `sprites` settings group.
+    p.add(
+        pulsar_settings::project::rendering::SettingsGroupRegistration {
+            origin: p.origin(),
+            group: &helio_pass_sprite_batch::SPRITES,
+        },
+    );
 
     // The sprites' source rows and the join that places them by their owners
     // as the overlay's rows.
@@ -86,9 +102,10 @@ mod tests {
             .into_iter()
             .filter(|summary| summary.origin == pulsar_plugins::origin!())
             .collect();
-        assert!(ours
-            .iter()
-            .any(|summary| summary.category == "component.class"));
+        assert!(
+            ours.iter()
+                .any(|summary| summary.category == "component.class")
+        );
         for summary in &ours {
             assert_eq!(
                 pulsar_plugins::plugin_of(summary.origin).map(|plugin| plugin.id.as_str()),

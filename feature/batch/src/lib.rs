@@ -44,6 +44,8 @@
 
 pub mod feature;
 pub mod scene_rows;
+pub mod settings;
+pub use settings::{SpriteSettings, SPRITES};
 
 pub use feature::SpriteFeature;
 
