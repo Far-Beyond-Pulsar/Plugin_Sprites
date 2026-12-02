@@ -1,5 +1,7 @@
 enable wgpu_binding_array;
 //!use sprite_instance
+//!use texture_demand
+//!use scene_texture_table
 
 // ── Sprite Batch: scene overlay ─────────────────────────────────────────────
 //
@@ -17,8 +19,11 @@ struct SpriteCamera {
 @group(0) @binding(3) var<storage, read> instances: array<SpriteInstance>;
 @group(0) @binding(4) var<storage, read> draw_order: array<u32>;
 
-@group(1) @binding(0) var scene_sampler:  sampler;
-@group(1) @binding(1) var scene_textures: binding_array<texture_2d<f32>, 256>;
+//!declare scene_texture_table(1, 0)
+// The feedback pass's (`SpriteBatchPass::scene_feedback`; the shading program
+// drops this, `helio_mats::without_texture_demand`): the mip each table slot is
+// read at this frame (`texture_demand.wgsl`).
+//!declare texture_demand(1, 0)
 
 const NO_TEXTURE: u32 = 0xffffffffu;
 
@@ -53,7 +58,7 @@ fn vs_main(v: VertexIn, @builtin(instance_index) instance_index: u32) -> VOut {
 }
 
 fn sample_sprite_texture(texture_index: u32, uv: vec2<f32>) -> vec4<f32> {
-    return textureSampleLevel(scene_textures[texture_index], scene_sampler, uv, 0.0);
+    return scene_texture_sample_level(texture_index, uv, 0.0);
 }
 
 @fragment
@@ -67,4 +72,17 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         discard;
     }
     return c;
+}
+
+// The feedback pass's fragment (`SpriteBatchPass::scene_feedback`): the sprite is
+// an overlay drawn wherever its quad covers a pixel, with no depth test, so a
+// fragment of the quad is visible and needs no guard (`texture_feedback.wgsl`).
+// It reads its image at level 0 (`sample_sprite_texture`), so that is the level
+// it notes, which keeps the image at full detail while the sprite is on screen.
+// A sprite whose tint is transparent draws nothing, as `fs_main` discards it.
+@fragment
+fn fs_feedback(in: VOut) {
+    if in.texture != NO_TEXTURE && in.color.a >= 0.001 {
+        _ = sample_sprite_texture(in.texture, in.uv);
+    }
 }
