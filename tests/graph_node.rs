@@ -15,12 +15,20 @@ use helio_graph_asset::{GraphAsset, NodeInstance, NodeRegistry, PinKind, validat
 use pulsar_scenedb::gpu::{EngineGpuContext, GpuMirrorHandle, SceneGpuConfig, SceneGpuStore};
 
 /// Every sprite node: kind, the feature that registers it, the pass types its
-/// build adds (the culler and the batcher are one unit).
-const NODES: &[(&str, &str, &[&str])] = &[(
-    "helio.pass.sprite_overlay",
-    "helio.sprites2d",
-    &["SpriteBatchPass", "SpriteCullPass"],
-)];
+/// build adds (the culler and the batcher are one unit; the feedback node's
+/// batcher draws what the overlay culled, `SpriteBatchPass::scene_feedback`).
+const NODES: &[(&str, &str, &[&str])] = &[
+    (
+        "helio.pass.sprite_overlay",
+        "helio.sprites2d",
+        &["SpriteBatchPass", "SpriteCullPass"],
+    ),
+    (
+        "helio.pass.sprite_feedback",
+        "helio.sprites2d",
+        &["SpriteBatchPass"],
+    ),
+];
 
 /// The plugin gate is process-wide state and a wgpu device is one at a time
 /// (Pulsar-Native#1647): every test takes this first.
@@ -169,20 +177,38 @@ fn the_graph_builds_the_nodes_and_enabled_off_bypasses_them() {
         }
     }
 
-    // The Enabled parameter bypasses a node: no pass.
-    for node in asset
-        .nodes
-        .iter_mut()
-        .filter(|n| n.kind == "helio.pass.sprite_overlay")
-    {
-        node.params.insert("enabled".into(), false.into());
-    }
-    let after = pass_types(&asset).expect("the same device");
+    // The Enabled parameter bypasses a node: no pass. The feedback node alone
+    // leaves the overlay's passes, which draw by themselves.
+    let bypass = |asset: &mut GraphAsset, kind: &str| {
+        for node in asset.nodes.iter_mut().filter(|n| n.kind == kind) {
+            node.params.insert("enabled".into(), false.into());
+        }
+    };
+    let mut feedback_off = asset.clone();
+    bypass(&mut feedback_off, "helio.pass.sprite_feedback");
+    let after = pass_types(&feedback_off).expect("the same device");
     for pass in NODES[0].2 {
         assert!(
-            !after.iter().any(|t| t.contains(pass)),
-            "{pass} is bypassed"
+            after.iter().any(|t| t.contains(pass)),
+            "{pass} stays without the feedback node: {after:?}"
         );
+    }
+    assert_eq!(
+        after.iter().filter(|t| t.contains("SpriteBatchPass")).count(),
+        1,
+        "one batcher without the feedback node: {after:?}"
+    );
+    for (kind, ..) in NODES {
+        bypass(&mut asset, kind);
+    }
+    let after = pass_types(&asset).expect("the same device");
+    for (_, _, passes) in NODES {
+        for pass in *passes {
+            assert!(
+                !after.iter().any(|t| t.contains(pass)),
+                "{pass} is bypassed"
+            );
+        }
     }
 }
 

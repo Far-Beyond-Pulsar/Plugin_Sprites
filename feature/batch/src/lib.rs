@@ -52,7 +52,7 @@ pub use feature::SpriteFeature;
 use bytemuck::{Pod, Zeroable};
 use helio_core::{PassContext, PrepareContext, RenderPass, Result};
 use pulsar_scenedb::gpu::BufferKey;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
 /// A stable reference to a sprite in a [`SpriteBatchPass`]'s pool. Returned by
@@ -309,14 +309,21 @@ pub struct SpriteBatchPass {
     camera_half_extent: Option<[f32; 2]>,
     camera_center: [f32; 2],
     clear_color: Option<wgpu::Color>,
-    /// Set by [`SpriteBatchPass::scene_overlay`].
+    /// Set by [`SpriteBatchPass::scene_overlay`] and
+    /// [`SpriteBatchPass::scene_feedback`].
     scene_overlay: Option<SceneOverlay>,
+    /// The feedback pass's view of the overlay's culler outputs, which the
+    /// overlay publishes ([`SpriteBatchPass::scene_feedback`]).
+    shared_culling: Option<SharedCulling>,
 }
 
 /// The scene overlay variant's own state: a pipeline sampling the scene's
 /// texture table (group 1). The pass is a graph member only while the scene
 /// holds a sprite.
 struct SceneOverlay {
+    /// What the pass is for: drawing the sprites, or the texture feedback pass
+    /// that notes which images they read ([`SpriteBatchPass::scene_feedback`]).
+    role: helio_mats::ProgramRole,
     pipeline: wgpu::RenderPipeline,
     textures_bgl: wgpu::BindGroupLayout,
     textures_bg: Option<wgpu::BindGroup>,
@@ -329,9 +336,36 @@ struct SceneOverlay {
 /// list of slot indices to draw; `indirect_buf` holds
 /// `DrawIndexedIndirectArgs` whose `instance_count` the cull pass writes every
 /// frame — the CPU never learns the visible count.
+#[derive(Clone)]
 struct GpuCulling {
     draw_order_buf: Arc<wgpu::Buffer>,
     indirect_buf: Arc<wgpu::Buffer>,
+}
+
+/// The culler's outputs, shared by the overlay and its feedback pass: the
+/// overlay's graph node builds the culler and publishes its buffers here, and
+/// the feedback node's pass takes them when it first draws, so the order the
+/// two nodes are built in does not matter. The feedback pass runs before the
+/// overlay's culler in a frame and so draws what the previous frame culled:
+/// its notes only need to keep an image resident while its sprite is on
+/// screen, which a frame's lag does not change.
+#[derive(Clone, Default)]
+pub struct SharedCulling(Arc<Mutex<Option<GpuCulling>>>);
+
+impl SharedCulling {
+    /// Publishes the outputs of the overlay's culler
+    /// ([`SpriteCullPass::draw_order_buf`](helio_pass_sprite_cull::SpriteCullPass),
+    /// `indirect_buf`).
+    pub fn publish(&self, draw_order_buf: Arc<wgpu::Buffer>, indirect_buf: Arc<wgpu::Buffer>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(GpuCulling {
+            draw_order_buf,
+            indirect_buf,
+        });
+    }
+
+    fn get(&self) -> Option<GpuCulling> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 impl SpriteBatchPass {
@@ -558,6 +592,7 @@ impl SpriteBatchPass {
             camera_center: [0.0, 0.0],
             clear_color: Some(wgpu::Color::BLACK),
             scene_overlay: None,
+            shared_culling: None,
         }
     }
 
@@ -573,18 +608,78 @@ impl SpriteBatchPass {
         surface_format: wgpu::TextureFormat,
         material_binding: helio_mats::MaterialBindingConfig,
     ) -> Self {
+        Self::scene_pass(
+            device,
+            queue,
+            surface_format,
+            material_binding,
+            helio_mats::ProgramRole::Shading,
+        )
+    }
+
+    /// The texture feedback pass of the scene overlay
+    /// (`helio_mats::feedback`): the same culled sprites drawn again, in the
+    /// frame's `Slot::Feedback`, into no target and at a fraction of the
+    /// resolution, with a fragment shader that only notes the table slot each
+    /// sprite reads (`texture_demand.wgsl`). The overlay itself records
+    /// nothing, so it is not slowed by a shader with side effects.
+    ///
+    /// A sprite is an overlay with no depth test: it is visible wherever its
+    /// quad covers a pixel, so the pass needs no guard and no depth input
+    /// (the frame's depth is attached only because a pass needs an
+    /// attachment). `culling` is what the overlay's node publishes
+    /// ([`SharedCulling::publish`]); until it has, the pass draws nothing.
+    pub fn scene_feedback(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        surface_format: wgpu::TextureFormat,
+        material_binding: helio_mats::MaterialBindingConfig,
+        culling: SharedCulling,
+    ) -> Self {
+        let mut pass = Self::scene_pass(
+            device,
+            queue,
+            surface_format,
+            material_binding,
+            helio_mats::ProgramRole::Feedback,
+        );
+        pass.shared_culling = Some(culling);
+        pass
+    }
+
+    fn scene_pass(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        surface_format: wgpu::TextureFormat,
+        material_binding: helio_mats::MaterialBindingConfig,
+        role: helio_mats::ProgramRole,
+    ) -> Self {
+        let feedback = role == helio_mats::ProgramRole::Feedback;
         let mut pass = Self::new(device, queue, surface_format);
         pass.clear_color = None;
         let mut entries = Vec::new();
         material_binding.append_layout_entries(&mut entries, 0, wgpu::ShaderStages::FRAGMENT);
+        if feedback {
+            // Only the feedback pass records: the overlay's group stops at the
+            // table.
+            material_binding.append_demand_layout_entry(
+                &mut entries,
+                0,
+                wgpu::ShaderStages::FRAGMENT,
+            );
+        }
         let textures_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Sprite Scene Textures BGL"),
             entries: &entries,
         });
-        let source = scene_overlay_source(material_binding);
+        let source = scene_overlay_source(material_binding, role);
         let shader = helio_core::shader::module_with(
             device,
-            "Sprite Scene Shader",
+            if feedback {
+                "Sprite Scene Feedback Shader"
+            } else {
+                "Sprite Scene Shader"
+            },
             &source,
             &[helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET],
         );
@@ -593,10 +688,19 @@ impl SpriteBatchPass {
             bind_group_layouts: &[Some(&pass.bgl), Some(&textures_bgl)],
             immediate_size: 0,
         });
+        let color_targets = [Some(wgpu::ColorTargetState {
+            format: surface_format,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        })];
         let pipeline = helio_core::shader::create_render_pipeline(
-            &device,
+            device,
             wgpu::RenderPipelineDescriptor {
-                label: Some("Sprite Scene Pipeline"),
+                label: Some(if feedback {
+                    "Sprite Scene Feedback Pipeline"
+                } else {
+                    "Sprite Scene Pipeline"
+                }),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
@@ -606,12 +710,9 @@ impl SpriteBatchPass {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: surface_format,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    entry_point: Some(if feedback { "fs_feedback" } else { "fs_main" }),
+                    // The feedback pass draws into no target.
+                    targets: if feedback { &[] } else { &color_targets },
                     compilation_options: Default::default(),
                 }),
                 primitive: wgpu::PrimitiveState {
@@ -619,13 +720,16 @@ impl SpriteBatchPass {
                     cull_mode: None,
                     ..Default::default()
                 },
-                depth_stencil: None,
+                // The feedback pass attaches the frame's depth only because a
+                // pass needs an attachment: no test, no write.
+                depth_stencil: feedback.then(helio_mats::feedback::depth_stencil_state),
                 multisample: wgpu::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
             },
         );
         pass.scene_overlay = Some(SceneOverlay {
+            role,
             pipeline,
             textures_bgl,
             textures_bg: None,
@@ -633,6 +737,14 @@ impl SpriteBatchPass {
             material_binding,
         });
         pass
+    }
+
+    /// Whether this is the overlay's texture feedback pass
+    /// ([`Self::scene_feedback`]).
+    fn is_feedback(&self) -> bool {
+        self.scene_overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.role == helio_mats::ProgramRole::Feedback)
     }
 
     fn mark_data_dirty(&mut self, slot: usize) {
@@ -964,11 +1076,20 @@ fn quad_vertex_layout() -> wgpu::VertexBufferLayout<'static> {
 /// The scene overlay shader, resized to this platform's texture table, as
 /// the decal pass does: the 256-entry native table resized to the material
 /// tier, or individual bindings where `binding_array` is unavailable.
-fn scene_overlay_source(material_binding: helio_mats::MaterialBindingConfig) -> String {
+pub fn scene_overlay_source(
+    material_binding: helio_mats::MaterialBindingConfig,
+    role: helio_mats::ProgramRole,
+) -> String {
     let text = helio_core::shader::source_text(
         "Sprite Scene",
         helio_core::include_wgsl!("../shaders/sprite_scene.wgsl"),
     );
+    let text = match role {
+        // The overlay records nothing (`helio_mats::without_texture_demand`).
+        helio_mats::ProgramRole::Shading => helio_mats::without_texture_demand(&text),
+        // The demand snippet goes in before the lowering, which rewrites its reads.
+        helio_mats::ProgramRole::Feedback => helio_mats::inline_texture_demand(&text),
+    };
     let src: &str = &text;
     if material_binding.uses_binding_arrays() {
         src.replace(
@@ -1013,7 +1134,11 @@ impl RenderPass for SpriteBatchPass {
     }
 
     fn name(&self) -> &'static str {
-        "SpriteBatch"
+        if self.is_feedback() {
+            "SpriteBatchFeedback"
+        } else {
+            "SpriteBatch"
+        }
     }
 
     /// The scene overlay is a member while some `"sprite_instances"` row is
@@ -1025,10 +1150,22 @@ impl RenderPass for SpriteBatchPass {
     fn render_pass_descriptor_with_storage<'a>(
         &'a self,
         target: &'a wgpu::TextureView,
-        _depth: &'a wgpu::TextureView,
+        depth: &'a wgpu::TextureView,
         _resources: &'a helio_core::ResourceRegistry<'a>,
         storage: &'a mut helio_core::RenderFrameStorage,
     ) -> Option<wgpu::RenderPassDescriptor<'a>> {
+        if self.is_feedback() {
+            // No target: the frame's depth, read-only, is the one attachment a
+            // pass needs (the sprites are tested against nothing).
+            return Some(wgpu::RenderPassDescriptor {
+                label: Some("Sprite Batch Feedback Pass"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(helio_mats::feedback::depth_attachment(depth)),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
         // 2D sprites are alpha-blended and GPU-sorted (see `SpriteInstance::depth`)
         // — no depth attachment. `Box::leak` here matches the convention used by
         // every other executor-managed pass: the descriptor only needs to live
@@ -1152,6 +1289,10 @@ impl RenderPass for SpriteBatchPass {
     }
 
     fn execute(&mut self, ctx: &mut PassContext) -> Result<()> {
+        if self.gpu_culling.is_none() {
+            // The feedback pass takes what the overlay's node published.
+            self.gpu_culling = self.shared_culling.as_ref().and_then(SharedCulling::get);
+        }
         let Some(gpu) = self.gpu_culling.as_ref() else {
             return Ok(());
         };
@@ -1202,6 +1343,12 @@ impl RenderPass for SpriteBatchPass {
             else {
                 return Ok(());
             };
+            if overlay.role == helio_mats::ProgramRole::Feedback
+                && !helio_mats::feedback::is_active(textures.feedback_origin)
+            {
+                // Not a frame the feedback pass runs in (`helio_mats::feedback::PERIOD`).
+                return Ok(());
+            }
             if overlay.textures_version != Some(textures.version) || overlay.textures_bg.is_none() {
                 let mut entries = Vec::new();
                 overlay.material_binding.append_bind_group_entries(
@@ -1210,6 +1357,13 @@ impl RenderPass for SpriteBatchPass {
                     textures.texture_views,
                     textures.sampler,
                 );
+                if overlay.role == helio_mats::ProgramRole::Feedback {
+                    overlay.material_binding.append_demand_bind_group_entry(
+                        &mut entries,
+                        0,
+                        textures.demand,
+                    );
+                }
                 overlay.textures_bg =
                     Some(ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("Sprite Scene Textures BG"),
@@ -1217,6 +1371,19 @@ impl RenderPass for SpriteBatchPass {
                         entries: &entries,
                     }));
                 overlay.textures_version = Some(textures.version);
+            }
+            if overlay.role == helio_mats::ProgramRole::Feedback {
+                // A fraction of the frame's resolution, each pixel standing
+                // for one texel of its block this frame
+                // (`helio_mats::feedback`): a sprite of a few pixels is met
+                // within a cycle of frames.
+                let [x, y, width, height] = helio_mats::feedback::viewport(
+                    ctx.width,
+                    ctx.height,
+                    textures.feedback_origin,
+                );
+                rp.set_viewport(x, y, width, height, 0.0, 1.0);
+                helio_mats::feedback::note_drawn(ctx.registry);
             }
             rp.set_pipeline(&overlay.pipeline);
             rp.set_bind_group(1, overlay.textures_bg.as_ref().unwrap(), &[]);
