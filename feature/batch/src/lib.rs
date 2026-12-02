@@ -324,6 +324,8 @@ struct SceneOverlay {
     /// What the pass is for: drawing the sprites, or the texture feedback pass
     /// that notes which images they read ([`SpriteBatchPass::scene_feedback`]).
     role: helio_mats::ProgramRole,
+    /// The feedback pass's resolution (`helio_mats::FeedbackLayout`, the table's).
+    feedback_layout: helio_mats::FeedbackLayout,
     pipeline: wgpu::RenderPipeline,
     textures_bgl: wgpu::BindGroupLayout,
     textures_bg: Option<wgpu::BindGroup>,
@@ -614,6 +616,7 @@ impl SpriteBatchPass {
             surface_format,
             material_binding,
             helio_mats::ProgramRole::Shading,
+            helio_mats::FeedbackLayout::default(),
         )
     }
 
@@ -635,6 +638,7 @@ impl SpriteBatchPass {
         surface_format: wgpu::TextureFormat,
         material_binding: helio_mats::MaterialBindingConfig,
         culling: SharedCulling,
+        layout: helio_mats::FeedbackLayout,
     ) -> Self {
         let mut pass = Self::scene_pass(
             device,
@@ -642,6 +646,7 @@ impl SpriteBatchPass {
             surface_format,
             material_binding,
             helio_mats::ProgramRole::Feedback,
+            layout,
         );
         pass.shared_culling = Some(culling);
         pass
@@ -653,6 +658,7 @@ impl SpriteBatchPass {
         surface_format: wgpu::TextureFormat,
         material_binding: helio_mats::MaterialBindingConfig,
         role: helio_mats::ProgramRole,
+        feedback_layout: helio_mats::FeedbackLayout,
     ) -> Self {
         let feedback = role == helio_mats::ProgramRole::Feedback;
         let mut pass = Self::new(device, queue, surface_format);
@@ -730,6 +736,7 @@ impl SpriteBatchPass {
         );
         pass.scene_overlay = Some(SceneOverlay {
             role,
+            feedback_layout,
             pipeline,
             textures_bgl,
             textures_bg: None,
@@ -1087,21 +1094,10 @@ pub fn scene_overlay_source(
     let text = match role {
         // The overlay records nothing (`helio_mats::without_texture_demand`).
         helio_mats::ProgramRole::Shading => helio_mats::without_texture_demand(&text),
-        // The demand snippet goes in before the lowering, which rewrites its reads.
+        // The demand snippet goes in here: the program records.
         helio_mats::ProgramRole::Feedback => helio_mats::inline_texture_demand(&text),
     };
-    let src: &str = &text;
-    if material_binding.uses_binding_arrays() {
-        src.replace(
-            "binding_array<texture_2d<f32>, 256>",
-            &format!(
-                "binding_array<texture_2d<f32>, {}>",
-                material_binding.max_textures
-            ),
-        )
-    } else {
-        helio_mats::apply_webgpu_decal_bindings(src, material_binding.max_textures)
-    }
+    material_binding.lower_scene_texture_table(&text)
 }
 
 fn create_atlas_array_texture(
@@ -1151,10 +1147,14 @@ impl RenderPass for SpriteBatchPass {
         &'a self,
         target: &'a wgpu::TextureView,
         depth: &'a wgpu::TextureView,
-        _resources: &'a helio_core::ResourceRegistry<'a>,
+        resources: &'a helio_core::ResourceRegistry<'a>,
         storage: &'a mut helio_core::RenderFrameStorage,
     ) -> Option<wgpu::RenderPassDescriptor<'a>> {
         if self.is_feedback() {
+            // A render the pass does not run in opens no render pass at all.
+            if helio_mats::feedback::skips(resources) {
+                return None;
+            }
             // No target: the frame's depth, read-only, is the one attachment a
             // pass needs (the sprites are tested against nothing).
             return Some(wgpu::RenderPassDescriptor {
@@ -1344,9 +1344,10 @@ impl RenderPass for SpriteBatchPass {
                 return Ok(());
             };
             if overlay.role == helio_mats::ProgramRole::Feedback
-                && !helio_mats::feedback::is_active(textures.feedback_origin)
+                && helio_mats::feedback::skips(ctx.registry)
             {
-                // Not a frame the feedback pass runs in (`helio_mats::feedback::PERIOD`).
+                // Not a render the feedback pass runs in (its cadence, off, or a
+                // multiview frame).
                 return Ok(());
             }
             if overlay.textures_version != Some(textures.version) || overlay.textures_bg.is_none() {
@@ -1377,13 +1378,14 @@ impl RenderPass for SpriteBatchPass {
                 // for one texel of its block this frame
                 // (`helio_mats::feedback`): a sprite of a few pixels is met
                 // within a cycle of frames.
-                let [x, y, width, height] = helio_mats::feedback::viewport(
+                let [x, y, width, height] = helio_mats::feedback::viewport_for(
+                    overlay.feedback_layout,
                     ctx.width,
                     ctx.height,
                     textures.feedback_origin,
                 );
                 rp.set_viewport(x, y, width, height, 0.0, 1.0);
-                helio_mats::feedback::note_drawn(ctx.registry);
+                helio_mats::feedback::note_drawn_at(ctx.registry, overlay.feedback_layout.divisor);
             }
             rp.set_pipeline(&overlay.pipeline);
             rp.set_bind_group(1, overlay.textures_bg.as_ref().unwrap(), &[]);

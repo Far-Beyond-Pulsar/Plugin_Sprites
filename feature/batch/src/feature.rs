@@ -86,6 +86,15 @@ impl Feature for SpriteFeature {
                 "Passes: Feedback",
                 "The sprites again at a fraction of the resolution, noting which images they read (texture streaming's demand), at full detail while they are on screen. Draws no pixels; draws what the overlay culled the frame before.",
                 |build| {
+                    let layout = build
+                        .env
+                        .setting::<helio_mats::FeedbackLayout>()
+                        .copied()
+                        .unwrap_or_default();
+                    // Off: no kind registers a feedback pass (`helio_mats::FeedbackLayout`).
+                    if !layout.enabled {
+                        return Ok(());
+                    }
                     let device = build.env.device;
                     let queue = build.env.queue;
                     let frame = build.env.frame;
@@ -97,6 +106,7 @@ impl Feature for SpriteFeature {
                         frame.surface_format,
                         helio_mats::MaterialBindingConfig::for_device(device),
                         culling,
+                        layout,
                     );
                     batch.set_camera([0.0, 0.0], Some(half));
                     build.graph.add_pass(Box::new(batch));

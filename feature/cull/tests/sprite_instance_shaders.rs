@@ -20,8 +20,15 @@ fn the_sprite_shaders_validate_with_the_instance_row() {
                 helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET,
                 // The scene overlay's feedback fragment notes the image it reads.
                 helio_mats::TEXTURE_DEMAND_SNIPPET,
+                helio_mats::SCENE_TEXTURE_TABLE_SNIPPET,
             ],
         );
+        // The overlay's texture table, declared as its pass declares it.
+        let source = helio_mats::MaterialBindingConfig {
+            mode: helio_mats::MaterialBindingMode::BindingArray,
+            max_textures: 4,
+        }
+        .lower_scene_texture_table(&source);
         let module = naga::front::wgsl::parse_str(&source)
             .unwrap_or_else(|error| panic!("{path}: {}", error.emit_to_string(&source)));
         naga::valid::Validator::new(

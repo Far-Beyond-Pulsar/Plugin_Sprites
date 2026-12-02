@@ -34,8 +34,9 @@ fn validate(name: &str, source: &str) -> naga::Module {
 fn the_feedback_program_declares_the_demand_buffer_where_the_layout_binds_it() {
     let source = include_str!("../shaders/sprite_scene.wgsl");
     let [bindless, expanded] = tiers();
-    // As written (the binding-array form).
-    assert_eq!(declared_demand_binding(source), Some((1, bindless.demand_binding(0))));
+    // As declared (the binding-array form).
+    let written = bindless.lower_scene_texture_table(source);
+    assert_eq!(declared_demand_binding(&written), Some((1, bindless.demand_binding(0))));
     // Lowered for the expanded table, the declaration moves with the layout.
     for config in tiers() {
         let program = scene_overlay_source(config, ProgramRole::Feedback);
