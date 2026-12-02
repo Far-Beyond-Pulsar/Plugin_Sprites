@@ -86,8 +86,13 @@ fn asset_of(registry: &NodeRegistry) -> GraphAsset {
     helio_graph_asset::sections::expand(&sectioned).asset
 }
 
-/// Compiles `asset` and lists the type names of its passes (`None`: no GPU).
-fn pass_types(asset: &GraphAsset) -> Option<Vec<String>> {
+/// Compiles `asset` and lists the type names of every pass its nodes built, in
+/// build order, with whether the pass is a member of the frame (`None`: no
+/// GPU). A sprite pass is a member only while the scene holds a sprite
+/// (`RenderPass::is_member`), so a graph over an empty scene holds them
+/// dormant: `RenderGraph::pass_count` counts the members only, the build
+/// order's declarations list both.
+fn pass_types(asset: &GraphAsset) -> Option<Vec<(String, bool)>> {
     let (device, queue) = device()?;
     let gpu = EngineGpuContext::new(Arc::clone(&device), Arc::clone(&queue));
     let store = SceneGpuStore::new(
@@ -115,9 +120,10 @@ fn pass_types(asset: &GraphAsset) -> Option<Vec<String>> {
     let graph = helio_graph_asset::compile(asset, &registry(), &mut env)
         .unwrap_or_else(|errors| panic!("the graph builds: {errors:?}"));
     Some(
-        (0..graph.pass_count())
-            .filter_map(|index| graph.pass_declaration(index))
-            .map(|pass| pass.type_name.to_string())
+        graph
+            .build_order_declarations()
+            .into_iter()
+            .map(|(pass, member)| (pass.type_name.to_string(), member))
             .collect(),
     )
 }
@@ -171,10 +177,16 @@ fn the_graph_builds_the_nodes_and_enabled_off_bypasses_them() {
     for (kind, _, passes) in NODES {
         for pass in *passes {
             assert!(
-                types.iter().any(|t| t.contains(pass)),
+                types.iter().any(|(t, _)| t.contains(pass)),
                 "{kind} builds {pass}: {types:?}"
             );
         }
+    }
+
+    // The scene holds no sprite: the batchers (the overlay's and its feedback
+    // pass) are built and dormant, and run once a row is live.
+    for (name, member) in types.iter().filter(|(t, _)| t.contains("SpriteBatchPass")) {
+        assert!(!member, "{name} is dormant while the scene holds no sprite");
     }
 
     // The Enabled parameter bypasses a node: no pass. The feedback node alone
@@ -189,12 +201,12 @@ fn the_graph_builds_the_nodes_and_enabled_off_bypasses_them() {
     let after = pass_types(&feedback_off).expect("the same device");
     for pass in NODES[0].2 {
         assert!(
-            after.iter().any(|t| t.contains(pass)),
+            after.iter().any(|(t, _)| t.contains(pass)),
             "{pass} stays without the feedback node: {after:?}"
         );
     }
     assert_eq!(
-        after.iter().filter(|t| t.contains("SpriteBatchPass")).count(),
+        after.iter().filter(|(t, _)| t.contains("SpriteBatchPass")).count(),
         1,
         "one batcher without the feedback node: {after:?}"
     );
@@ -205,7 +217,7 @@ fn the_graph_builds_the_nodes_and_enabled_off_bypasses_them() {
     for (_, _, passes) in NODES {
         for pass in *passes {
             assert!(
-                !after.iter().any(|t| t.contains(pass)),
+                !after.iter().any(|(t, _)| t.contains(pass)),
                 "{pass} is bypassed"
             );
         }
