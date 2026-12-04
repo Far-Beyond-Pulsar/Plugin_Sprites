@@ -1358,6 +1358,7 @@ impl RenderPass for SpriteBatchPass {
                     textures.texture_views,
                     textures.sampler,
                     textures.entries,
+                    textures.graph_textures,
                 );
                 if overlay.role == helio_mats::ProgramRole::Feedback {
                     overlay.material_binding.append_demand_bind_group_entry(
