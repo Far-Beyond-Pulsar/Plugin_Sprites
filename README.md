@@ -25,7 +25,6 @@ draw phases and api crates.
 | `sprites-examples` | `examples/` | The sprites plugin's standalone hosts on Helio: 2D sprite demos |
 | `helio-pass-sprite-batch` | `feature/batch/` | Helio 2D pass: GPU-instanced sprite batcher with texture atlasing |
 | `helio-pass-sprite-cull` | `feature/cull/` | Helio 2D pass: GPU compute culling + radix sort for a growable instance pool (paired with helio-pass-sprite-batch, no crate dependency on it) |
-| `helio-pass-radiance-cascades-2d` | `feature/radiance-cascades-2d/` | Helio 2D pass: radiance cascades lighting for sprites |
 | `helio-pass-sprite-simulate` | `feature/simulate/` | Helio 2D pass: GPU compute bounce-physics simulation writing directly into a sprite instance pool (paired with helio-pass-sprite-batch/-cull) |
 
 The root crate (`sprites_plugin`, this directory's package) is the one place
@@ -56,8 +55,8 @@ only inside a Pulsar-Native checkout:
 ```bash
 git clone --recursive https://github.com/Far-Beyond-Pulsar/Pulsar-Native
 cd Pulsar-Native
-cargo check -p sprites_plugin -p sprites_component -p sprites_editor --features sprites_plugin/editor -p sprites-examples -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-radiance-cascades-2d -p helio-pass-sprite-simulate --tests
-cargo test -p sprites_plugin -p sprites_component -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-radiance-cascades-2d -p helio-pass-sprite-simulate
+cargo check -p sprites_plugin -p sprites_component -p sprites_editor --features sprites_plugin/editor -p sprites-examples -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-sprite-simulate --tests
+cargo test -p sprites_plugin -p sprites_component -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-sprite-simulate
 ```
 
 Suites that render real frames need a GPU; CI leaves them out by name

@@ -1,0 +1,248 @@
+//! The 2D world's sprites in the editor's selection mask
+//! ([`helio_frame_api::Phase::SelectionMask`]), for the selection outline: a
+//! drawer that fills the mask with the quads of the sprites whose owner is
+//! selected. See `selection_mask.wgsl`. Outside the editor it records nothing.
+
+use bytemuck::{Pod, Zeroable};
+use helio_core::graph::{ResourceBuilder, ResourceSize};
+use helio_core::{
+    BufferKey, PassContext, PrepareContext, RenderPass, ResourceKey, Result as HelioResult,
+};
+use helio_frame_api::selection::{MASK_DEPTH, OBJECT_SELECTED};
+use helio_scene_join::COMPONENT_OWNERS_KEY;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Camera {
+    view_proj: [[f32; 4]; 4],
+    parallax: [f32; 4],
+}
+
+/// Draws the selected 2D sprites into the selection mask.
+pub struct SpriteSelectionMaskPass {
+    editor: bool,
+    rows: &'static str,
+    keys: &'static [&'static str],
+    pipeline: wgpu::RenderPipeline,
+    bgl: wgpu::BindGroupLayout,
+    camera: wgpu::Buffer,
+    /// The epochs of the three scene buffers the bind group was made for.
+    bound: Option<([u64; 3], wgpu::BindGroup)>,
+    instances: u32,
+}
+
+impl SpriteSelectionMaskPass {
+    /// A drawer over the placed sprite rows `rows` (the 2D world's).
+    pub fn new(device: &wgpu::Device, rows: &'static str) -> Self {
+        let shader = helio_core::shader::module_with(
+            device,
+            "Sprite Selection Mask Shader",
+            helio_core::include_wgsl!("../shaders/selection_mask.wgsl"),
+            &[
+                helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET,
+                helio_scene_join::SCENE_JOIN_COMMON_SNIPPET,
+            ],
+        );
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Sprite Selection Mask BGL"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                storage(1),
+                storage(2),
+                storage(3),
+            ],
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Sprite Selection Mask PL"),
+            bind_group_layouts: &[Some(&bgl)],
+            immediate_size: 0,
+        });
+        let pipeline = helio_core::shader::create_render_pipeline(
+            device,
+            wgpu::RenderPipelineDescriptor {
+                label: Some("Sprite Selection Mask Pipeline"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: None,
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(helio_core::depth::NEARER_EQUAL),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            },
+        );
+        let camera = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Sprite Selection Mask Camera"),
+            size: std::mem::size_of::<Camera>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let keys: &'static [&'static str] =
+            Box::leak(Box::new([rows, COMPONENT_OWNERS_KEY.as_str(), OBJECT_SELECTED.name()]));
+        Self {
+            editor: false,
+            rows,
+            keys,
+            pipeline,
+            bgl,
+            camera,
+            bound: None,
+            instances: 0,
+        }
+    }
+}
+
+impl RenderPass for SpriteSelectionMaskPass {
+    fn name(&self) -> &'static str {
+        "SpriteSelectionMask"
+    }
+
+    fn scene_buffers(&self) -> &'static [&'static str] {
+        self.keys
+    }
+
+    fn declare_resources(&self, builder: &mut ResourceBuilder) {
+        builder.write_depth(MASK_DEPTH, ResourceSize::MatchSurface);
+    }
+
+    fn set_editor_mode(&mut self, enabled: bool) {
+        self.editor = enabled;
+    }
+
+    fn prepare(&mut self, ctx: &PrepareContext) -> HelioResult<()> {
+        if !self.editor {
+            return Ok(());
+        }
+        let (centre, half) = ctx.camera_data.orthographic_xy_rect();
+        let view_proj = glam::camera::rh::proj::directx::orthographic(
+            centre[0] - half[0],
+            centre[0] + half[0],
+            centre[1] - half[1],
+            centre[1] + half[1],
+            -1.0,
+            1.0,
+        );
+        let camera = Camera {
+            view_proj: view_proj.to_cols_array_2d(),
+            parallax: [0.0; 4],
+        };
+        ctx.write_buffer(&self.camera, 0, bytemuck::bytes_of(&camera));
+        Ok(())
+    }
+
+    fn render_pass_descriptor_with_storage<'a>(
+        &'a self,
+        _target: &'a wgpu::TextureView,
+        _depth: &'a wgpu::TextureView,
+        resources: &'a helio_core::ResourceRegistry<'a>,
+        _storage: &'a mut helio_core::RenderFrameStorage,
+    ) -> Option<wgpu::RenderPassDescriptor<'a>> {
+        if !self.editor {
+            return None;
+        }
+        let mask =
+            resources.read_texture_view(ResourceKey::new(MASK_DEPTH), "SpriteSelectionMask")?;
+        Some(wgpu::RenderPassDescriptor {
+            label: Some("Sprite Selection Mask"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: mask,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        })
+    }
+
+    fn execute(&mut self, ctx: &mut PassContext) -> HelioResult<()> {
+        if !self.editor {
+            return Ok(());
+        }
+        let (Some(instances), Some(owners), Some(selected)) = (
+            ctx.scene_buffers.get(BufferKey::of(self.rows)),
+            ctx.scene_buffers.get(COMPONENT_OWNERS_KEY),
+            ctx.scene_buffers.get(OBJECT_SELECTED.key()),
+        ) else {
+            return Ok(());
+        };
+        let epochs = [instances.epoch, owners.epoch, selected.epoch];
+        if self.bound.as_ref().is_none_or(|(held, _)| *held != epochs) {
+            let group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Sprite Selection Mask BG"),
+                layout: &self.bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.camera.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: instances.buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: owners.buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: selected.buffer.as_entire_binding(),
+                    },
+                ],
+            });
+            self.bound = Some((epochs, group));
+            self.instances = (instances.buffer.size() / 80) as u32;
+        }
+        let Some((_, group)) = self.bound.as_ref() else {
+            return Ok(());
+        };
+        if self.instances == 0 {
+            return Ok(());
+        }
+        let Some(mut rp) = ctx.render_cmds() else {
+            return Ok(());
+        };
+        rp.set_pipeline(&self.pipeline);
+        rp.set_bind_group(0, group, &[]);
+        rp.draw(0..6, 0..self.instances);
+        Ok(())
+    }
+}

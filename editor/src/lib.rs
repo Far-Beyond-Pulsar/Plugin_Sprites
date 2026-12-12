@@ -4,4 +4,5 @@
 //! submits it through the level editor's extension points. The inspector
 //! edits `SpriteComponent` through its reflected properties.
 
+pub mod level2d;
 pub mod level_editor;

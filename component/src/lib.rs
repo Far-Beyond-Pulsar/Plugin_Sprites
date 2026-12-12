@@ -16,14 +16,21 @@
 //! (`sprites_plugin`) submits the component class and every registration
 //! above, in one place.
 
+pub mod animate;
 pub mod component;
+pub mod pick;
+pub mod sprite2d;
 
 pub use component::*;
+pub use sprite2d::*;
 
 use pulsar_scenedb::gpu::{GpuMirrorHandle, SceneGpuStore};
 use pulsar_scenedb_derive::SceneStore;
 
 /// Where the sprites' source rows live.
+/// The file extension of a 2D level (`scene.level2d`), without the dot.
+pub const LEVEL2D_EXTENSION: &str = "level2d";
+
 pub const SPRITE_SOURCES_BUFFER: &str = "sprite_sources";
 
 /// A 2D sprite: the sprite passes' row
@@ -99,12 +106,14 @@ pub fn register_texture_binding() {
         helio_component::texture_assets::TEXTURE_ASSET_KIND,
         bind_sprite_texture,
     );
+    register_sprite2d_texture_binding();
 }
 
 /// Registers the sprites' source-row columns.
 pub fn register_columns(store: &mut SceneGpuStore, device: &std::sync::Arc<wgpu::Device>) {
     // The join places them as the sprite overlay's rows.
     SpriteSourceRow::register_gpu_columns_growable(store, 64, device);
+    register_sprite2d_columns(store, device);
 }
 
 /// The sprites' scene rows: the plugin's join from source rows to the
@@ -116,7 +125,10 @@ pub fn derivation(
     Box::new(helio_pass_sprite_batch::scene_rows::scene_rows(
         device,
         keys,
-        helio_scene_join::BufferKey::of(SPRITE_SOURCES_BUFFER),
+        helio_pass_sprite_batch::scene_rows::SpriteSources {
+            overlay: helio_scene_join::BufferKey::of(SPRITE_SOURCES_BUFFER),
+            world: helio_scene_join::BufferKey::of(SPRITE2D_SOURCES_BUFFER),
+        },
     ))
 }
 
