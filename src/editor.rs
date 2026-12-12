@@ -1,12 +1,25 @@
 //! What the sprites plugin registers for the editor (the `editor` feature):
 //! its level editor entries.
 
-use sprites_editor::level_editor;
-use ui_level_editor::extend::CreateEntry;
+use sprites_editor::{level2d, level_editor};
+use ui_level_editor::extend::{CreateEntry, LevelKindRegistration};
 
 /// Everything the sprites plugin registers for the editor.
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
     // ── Level editor ────────────────────────────────────────────────────────
+
+    // The 2D level: a `.level2d` the level editor opens in the front
+    // orthographic view, running the 2D world's pipeline.
+    p.add(LevelKindRegistration {
+        origin: p.origin(),
+        id: "sprites.level2d",
+        extension: level2d::EXTENSION,
+        display_name: "Pulsar 2D Level",
+        icon: level2d::icon,
+        color: 0xA78BFA,
+        camera_mode: level2d::camera_mode,
+        render_pipeline: level2d::render_pipeline,
+    });
 
     // The hierarchy's quick-add: a default sprite at the centre of the view.
     p.add(CreateEntry {
@@ -18,5 +31,17 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         offered: None,
         order: 500,
         create: level_editor::create_default_sprite,
+    });
+
+    // A sprite of the 2D world, at its origin.
+    p.add(CreateEntry {
+        origin: p.origin(),
+        id: "sprite2d",
+        menu_label: Some(|| "2D World Sprite".to_string()),
+        environment_label: None,
+        quick_add: Some(level_editor::QUICK_ADD_2D),
+        offered: None,
+        order: 501,
+        create: level_editor::create_default_sprite2d,
     });
 }

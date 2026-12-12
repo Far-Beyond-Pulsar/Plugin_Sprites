@@ -9,8 +9,9 @@ struct SpriteInstance {
     size: vec2<f32>,        // width/height before rotation
     rotation: f32,          // radians about the centre
     depth: f32,             // back-to-front sort key (larger draws later)
-    _pad_uv: vec2<f32>,     // `uv_rect`'s 16-byte alignment, spelled out
+    pivot_offset: vec2<f32>, // quad centre from the owner's origin (a 2D placement reads it; `uv_rect`'s 16-byte alignment)
     uv_rect: vec4<f32>,     // [u0, v0, u1, v1] within `atlas_layer`
     color: vec4<f32>,       // straight-alpha RGBA tint
     atlas_layer: u32,       // atlas layer, or the scene's texture slot
+    camera_follow: f32,     // share of the 2D camera's position the sprite follows (0: fixed in the world; 1: fixed on screen)
 }

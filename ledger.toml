@@ -73,16 +73,6 @@ status = "verified"
 # ── Render pass crates ──────────────────────────────────────────
 
 [[pass]]
-crate = "helio-pass-radiance-cascades-2d"
-in_default_graph = false
-reads = []
-owner = "helio-presets"
-disposition = "not composed by helio-presets; out of scope until a graph adopts it"
-target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
-test = "none: not in a production graph"
-status = "out-of-scope"
-
-[[pass]]
 crate = "helio-pass-sprite-batch"
 in_default_graph = false
 reads = ["sprite_instances"]

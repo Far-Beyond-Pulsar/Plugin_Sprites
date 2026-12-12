@@ -9,7 +9,7 @@
 //! turning and scaling the object (gizmo or transform fields) moves the
 //! sprite; the 3D camera does not.
 
-use sprites_component::SpriteComponent;
+use sprites_component::{Sprite2DComponent, SpriteComponent};
 use ui_level_editor::LevelEditorState;
 use ui_level_editor::commands::{CommandResult, TypedComponent};
 use ui_level_editor::extend::add_object;
@@ -36,6 +36,36 @@ pub fn create_sprite(
         },
         vec![TypedComponent::new(sprite)],
     )
+}
+
+/// Name of the objects [`create_sprite2d`] adds.
+pub const SPRITE2D_OBJECT_NAME: &str = "Sprite 2D";
+
+/// Add a sprite of a 2D world at `position` (world units) as one undoable
+/// command: an object named [`SPRITE2D_OBJECT_NAME`] holding `sprite`.
+pub fn create_sprite2d(
+    state: &mut LevelEditorState,
+    position: [f32; 2],
+    sprite: Sprite2DComponent,
+) -> CommandResult {
+    add_object(
+        state,
+        SPRITE2D_OBJECT_NAME,
+        ObjectType::Empty,
+        Transform {
+            position: [f64::from(position[0]), f64::from(position[1]), 0.0],
+            ..Transform::default()
+        },
+        vec![TypedComponent::new(sprite)],
+    )
+}
+
+/// The 2D quick-add button: its icon and tooltip.
+pub const QUICK_ADD_2D: (fn() -> ui::IconName, &str) = (|| ui::IconName::Image, "Add 2D World Sprite");
+
+/// What the 2D quick-add does: a default sprite at the origin of the world.
+pub fn create_default_sprite2d(state: &mut LevelEditorState) -> CommandResult {
+    create_sprite2d(state, [0.0, 0.0], Sprite2DComponent::default())
 }
 
 /// The hierarchy's quick-add button: its icon and tooltip.

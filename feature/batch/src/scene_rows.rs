@@ -9,29 +9,55 @@ use helio_scene_join::{placement::*, BufferKey, Placement, RowJoin, RowJoinKeys,
 const SPRITE_PLACEMENT: Placement =
     Placement::new("sprites", include_str!("rows_sprites.wgsl")).reads_owner();
 
+/// A 2D world's sprite: the same placement plus its pivot offset
+/// (`rows_sprites2d.wgsl`).
+const SPRITE2D_PLACEMENT: Placement =
+    Placement::new("sprites2d", include_str!("rows_sprites2d.wgsl")).reads_owner();
+
 /// `SpriteSourceRow`: the sprite passes' row (`SpriteRow`, 20 words) at
 /// the 2D origin.
 pub const SPRITE_SOURCE_ROW_BYTES: u64 = 20 * 4;
 /// A sprite source row's width word: zero for a disabled sprite.
 const SPRITE_SIZE_WORD: u32 = 2;
 
-pub const SPRITES_KEY: BufferKey = BufferKey::of("sprite_instances");
+pub const SPRITES_KEY: BufferKey = BufferKey::of(crate::SPRITE_ROWS);
+/// The 2D world's placed rows.
+pub const SPRITES2D_KEY: BufferKey = BufferKey::of(crate::SPRITE2D_ROWS);
 
-/// Sprites' row join, from the sprite rows at `sprites`.
-pub fn scene_rows(device: &wgpu::Device, keys: RowJoinKeys, sprites: BufferKey) -> RowJoin {
-    RowJoin::new(
-        device,
-        "SpriteRows",
-        keys,
-        vec![RowTable::new(
-            "Sprite Rows",
-            SPRITES_KEY,
-            sprites,
+/// Where the sprites' source rows live: the overlay's and the 2D world's.
+#[derive(Clone, Copy)]
+pub struct SpriteSources {
+    pub overlay: BufferKey,
+    pub world: BufferKey,
+}
+
+/// Sprites' row join, from the source rows of the overlay's sprites and of the
+/// 2D world's: two tables, so each layer is drawn by its own pass.
+pub fn scene_rows(device: &wgpu::Device, keys: RowJoinKeys, sources: SpriteSources) -> RowJoin {
+    let table = |label, key, source, placement| {
+        RowTable::new(
+            label,
+            key,
+            source,
             SPRITE_SOURCE_ROW_BYTES,
             20,
             GATE_HIDDEN,
         )
-        .placed_by(SPRITE_PLACEMENT)
-        .gated_on(SPRITE_SIZE_WORD)],
+        .placed_by(placement)
+        .gated_on(SPRITE_SIZE_WORD)
+    };
+    RowJoin::new(
+        device,
+        "SpriteRows",
+        keys,
+        vec![
+            table("Sprite Rows", SPRITES_KEY, sources.overlay, SPRITE_PLACEMENT),
+            table(
+                "Sprite 2D Rows",
+                SPRITES2D_KEY,
+                sources.world,
+                SPRITE2D_PLACEMENT,
+            ),
+        ],
     )
 }

@@ -75,7 +75,8 @@ struct CullUniforms {
     view_max: [f32; 2],
     slot_count: u32,
     max_visible: u32,
-    _pad0: u32,
+    /// 1 when sprites follow the camera by their parallax (a game), 0 in the editor.
+    parallax: u32,
     scene_mode: u32,
 }
 
@@ -94,6 +95,8 @@ pub struct SpriteCullPass {
     scene_instances_epoch: Option<u64>,
     active_slot_count: u32,
     scene_mode: u32,
+    /// Whether sprites follow the camera by their parallax (off in the editor).
+    parallax: bool,
     cull_uniform_buf: wgpu::Buffer,
     cull_bind_group: wgpu::BindGroup,
     view_min: [f32; 2],
@@ -108,6 +111,12 @@ pub struct SpriteCullPass {
     /// member only while the scene's `"sprite_instances"` hold a sprite, so
     /// an overlay over a scene without sprites records nothing.
     skip_while_empty: bool,
+    /// The scene rows buffer this pass culls ([`SpriteCullPass::with_rows`]).
+    rows: &'static str,
+    rows_list: &'static [&'static str],
+    /// The view rect is the frame camera's, read each frame
+    /// ([`SpriteCullPass::follow_frame_view`]).
+    follows_view: bool,
 
     prepare_pipeline: wgpu::ComputePipeline,
     prepare_bind_group: wgpu::BindGroup,
@@ -343,12 +352,16 @@ impl SpriteCullPass {
             scene_instances_epoch: None,
             active_slot_count: slot_capacity,
             scene_mode: 0,
+            parallax: true,
             view_min: [0.0, 0.0],
             view_max: [0.0, 0.0],
             view_dirty: true,
             follow_target: None,
             target_size: (0, 0),
             skip_while_empty: false,
+            rows: "sprite_instances",
+            rows_list: &["sprite_instances"],
+            follows_view: false,
             prepare_pipeline,
             prepare_bind_group,
             sort,
@@ -420,6 +433,24 @@ impl SpriteCullPass {
         self
     }
 
+    /// Culls the scene rows buffer `rows` instead of `"sprite_instances"`
+    /// (a 2D world's sprites are their own layer).
+    pub fn with_rows(mut self, rows: &'static str) -> Self {
+        self.rows = rows;
+        // One small slice per pass built, for the graph's lifetime.
+        self.rows_list = Box::leak(Box::new([rows]));
+        self
+    }
+
+    /// Culls against the frame camera's orthographic rectangle, read every
+    /// frame, so a host that pans and zooms its camera moves the view with it
+    /// (the paired `SpriteBatchPass` follows it the same way).
+    pub fn follow_frame_view(mut self) -> Self {
+        self.follow_target = None;
+        self.follows_view = true;
+        self
+    }
+
     /// Leaves the graph's schedule while the scene's `"sprite_instances"`
     /// hold no sprite (or the scene has none); pair it with a batch pass that
     /// does the same ([`SpriteBatchPass::scene_overlay`]).
@@ -471,11 +502,18 @@ fn storage_entry(binding: u32, read_only: bool) -> wgpu::BindGroupLayoutEntry {
 
 impl RenderPass for SpriteCullPass {
     fn scene_buffers(&self) -> &'static [&'static str] {
-        &["sprite_instances"]
+        self.rows_list
+    }
+
+    fn set_editor_mode(&mut self, enabled: bool) {
+        if self.parallax == enabled {
+            self.parallax = !enabled;
+            self.view_dirty = true;
+        }
     }
 
     fn is_member(&mut self, scene: &mut helio_core::SceneContent<'_>) -> bool {
-        !self.skip_while_empty || scene.holds_rows("sprite_instances")
+        !self.skip_while_empty || scene.holds_rows(self.rows)
     }
 
     fn name(&self) -> &'static str {
@@ -494,7 +532,17 @@ impl RenderPass for SpriteCullPass {
     fn prepare(&mut self, ctx: &PrepareContext) -> Result<()> {
         let scene = ctx
             .scene_buffers
-            .get(pulsar_scenedb::gpu::BufferKey::of("sprite_instances"));
+            .get(pulsar_scenedb::gpu::BufferKey::of(self.rows));
+        if self.follows_view {
+            let (center, half) = ctx.camera_data.orthographic_xy_rect();
+            let min = [center[0] - half[0], center[1] - half[1]];
+            let max = [center[0] + half[0], center[1] + half[1]];
+            if self.view_min != min || self.view_max != max {
+                self.view_min = min;
+                self.view_max = max;
+                self.view_dirty = true;
+            }
+        }
         if let Some(center) = self.follow_target {
             if self.target_size != (ctx.width, ctx.height) {
                 self.target_size = (ctx.width, ctx.height);
@@ -528,7 +576,7 @@ impl RenderPass for SpriteCullPass {
                 slot_count: self.active_slot_count,
                 max_visible: self.max_visible,
                 scene_mode: self.scene_mode,
-                _pad0: 0,
+                parallax: u32::from(self.parallax),
             };
             ctx.write_buffer(&self.cull_uniform_buf, 0, bytemuck::bytes_of(&u));
         }
@@ -602,7 +650,7 @@ impl SpriteCullPass {
                 slot_count: self.active_slot_count,
                 max_visible: self.max_visible,
                 scene_mode: self.scene_mode,
-                _pad0: 0,
+                parallax: u32::from(self.parallax),
             };
             queue.write_buffer(&self.cull_uniform_buf, 0, bytemuck::bytes_of(&u));
         }

@@ -45,6 +45,10 @@
 pub mod feature;
 pub mod scene_rows;
 pub mod settings;
+mod selection;
+mod world_grid;
+pub use selection::SpriteSelectionMaskPass;
+pub use world_grid::WorldGrid;
 pub use settings::{SpriteSettings, SPRITES};
 
 pub use feature::SpriteFeature;
@@ -95,7 +99,11 @@ pub struct SpriteInstance {
     /// convention is "world Y" for a top-down/2.5D look (larger Y = further
     /// back = drawn first), but any scalar works.
     pub depth: f32,
-    _pad_uv: [f32; 2],
+    /// Where the quad's centre lies from its owner's origin, in the sprite's
+    /// own unscaled units: the offset of a pivot that is not the centre. A
+    /// 2D world's placement adds it, turned by the roll and scaled; the
+    /// overlay's rows leave it zero.
+    pub pivot_offset: [f32; 2],
     /// Atlas UV rectangle: `[u0, v0, u1, v1]`, each in `0..1`, within
     /// `atlas_layer`.
     pub uv_rect: [f32; 4],
@@ -104,7 +112,13 @@ pub struct SpriteInstance {
     /// Index into the atlas texture array — see
     /// [`SpriteBatchPass::add_atlas_layer`].
     pub atlas_layer: u32,
-    _pad_tail: [u32; 3],
+    /// How much of the camera's 2D position the sprite follows, added to its
+    /// place: `0` is an ordinary sprite (fixed in the world), `1` stays put on
+    /// the screen, between them is a distant layer that slides less than the
+    /// world (parallax `1 - camera_follow`). Zero is the default so a row that
+    /// never sets it, an all-zero one included, behaves as before.
+    pub camera_follow: f32,
+    _pad_tail: [u32; 2],
 }
 
 impl SpriteInstance {
@@ -114,11 +128,12 @@ impl SpriteInstance {
             size,
             rotation: 0.0,
             depth: 0.0,
-            _pad_uv: [0.0; 2],
+            pivot_offset: [0.0; 2],
             uv_rect: [0.0, 0.0, 1.0, 1.0],
             color: [1.0, 1.0, 1.0, 1.0],
             atlas_layer: 0,
-            _pad_tail: [0; 3],
+            camera_follow: 0.0,
+            _pad_tail: [0; 2],
         }
     }
 
@@ -137,6 +152,11 @@ impl SpriteInstance {
         self
     }
 
+    pub fn with_pivot_offset(mut self, offset: [f32; 2]) -> Self {
+        self.pivot_offset = offset;
+        self
+    }
+
     pub fn with_color(mut self, color: [f32; 4]) -> Self {
         self.color = color;
         self
@@ -144,6 +164,13 @@ impl SpriteInstance {
 
     pub fn with_atlas_layer(mut self, layer: u32) -> Self {
         self.atlas_layer = layer;
+        self
+    }
+
+    /// The share of the camera's position the sprite follows
+    /// ([`Self::camera_follow`]).
+    pub fn with_camera_follow(mut self, follow: f32) -> Self {
+        self.camera_follow = follow;
         self
     }
 }
@@ -160,8 +187,9 @@ pub struct SpriteRow {
     pub size_y: f32,
     pub rotation: f32,
     pub depth: f32,
-    pub _pad_uv_x: f32,
-    pub _pad_uv_y: f32,
+    /// `SpriteInstance::pivot_offset`.
+    pub pivot_offset_x: f32,
+    pub pivot_offset_y: f32,
     pub uv_rect: [f32; 4],
     pub color: [f32; 4],
     pub atlas_layer: u32,
@@ -177,7 +205,15 @@ unsafe impl pulsar_scenedb::Pod for SpriteRow {}
 /// The buffer the renderer reads [`SpriteRow`]s from. Engines produce it
 /// (a SceneDB component stored under this key, or a scene derivation).
 pub const SPRITE_INSTANCES: helio_core::BufferContract<SpriteRow> =
-    helio_core::BufferContract::new("sprite_instances");
+    helio_core::BufferContract::new(SPRITE_ROWS);
+
+/// The scene buffer a 2D world's sprites are drawn from: the same row, in its
+/// own layer ([`SpriteLayer::world`]).
+pub const SPRITE2D_ROWS: &str = "sprite2d_instances";
+
+/// The 2D world's rows: [`SpriteRow`]s, placed by their owners' X and Y.
+pub const SPRITE2D_INSTANCES: helio_core::BufferContract<SpriteRow> =
+    helio_core::BufferContract::new(SPRITE2D_ROWS);
 
 impl From<SpriteInstance> for SpriteRow {
     fn from(value: SpriteInstance) -> Self {
@@ -188,14 +224,15 @@ impl From<SpriteInstance> for SpriteRow {
             size_y: value.size[1],
             rotation: value.rotation,
             depth: value.depth,
-            _pad_uv_x: value._pad_uv[0],
-            _pad_uv_y: value._pad_uv[1],
+            pivot_offset_x: value.pivot_offset[0],
+            pivot_offset_y: value.pivot_offset[1],
             uv_rect: value.uv_rect,
             color: value.color,
             atlas_layer: value.atlas_layer,
-            _pad_tail_0: value._pad_tail[0],
-            _pad_tail_1: value._pad_tail[1],
-            _pad_tail_2: value._pad_tail[2],
+            // The sprite's `camera_follow`, as bits.
+            _pad_tail_0: value.camera_follow.to_bits(),
+            _pad_tail_1: value._pad_tail[0],
+            _pad_tail_2: value._pad_tail[1],
         }
     }
 }
@@ -207,11 +244,12 @@ impl From<SpriteRow> for SpriteInstance {
             size: [value.size_x, value.size_y],
             rotation: value.rotation,
             depth: value.depth,
-            _pad_uv: [value._pad_uv_x, value._pad_uv_y],
+            pivot_offset: [value.pivot_offset_x, value.pivot_offset_y],
             uv_rect: value.uv_rect,
             color: value.color,
             atlas_layer: value.atlas_layer,
-            _pad_tail: [value._pad_tail_0, value._pad_tail_1, value._pad_tail_2],
+            camera_follow: f32::from_bits(value._pad_tail_0),
+            _pad_tail: [value._pad_tail_1, value._pad_tail_2],
         }
     }
 }
@@ -249,6 +287,9 @@ const QUAD_INDICES: [u16; 6] = [0, 1, 2, 2, 1, 3];
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct SpriteCamera {
     view_proj: [[f32; 4]; 4],
+    /// `x`: 1 when sprites follow the camera by their parallax (a game), 0 in
+    /// the editor.
+    parallax: [f32; 4],
 }
 
 const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -302,6 +343,8 @@ pub struct SpriteBatchPass {
 
     camera_buf: wgpu::Buffer,
     camera_dirty: bool,
+    /// Whether the host is the editor, where sprites ignore their parallax.
+    editor: bool,
     last_width: u32,
     last_height: u32,
     /// Half-extent of the orthographic view, in world units. `None` means
@@ -309,12 +352,48 @@ pub struct SpriteBatchPass {
     camera_half_extent: Option<[f32; 2]>,
     camera_center: [f32; 2],
     clear_color: Option<wgpu::Color>,
+    /// A grid drawn under the sprites of a world layer ([`WorldGrid`]).
+    grid: Option<WorldGrid>,
+    /// The scene rows buffer this pass draws ([`SpriteLayer::rows`]).
+    rows: &'static str,
+    /// The same, as the slice [`RenderPass::scene_buffers`] returns.
+    rows_list: &'static [&'static str],
+    /// Whether the camera is the frame's view, read each frame
+    /// ([`SpriteLayer::world`]), instead of the fixed overlay framing.
+    follows_view: bool,
     /// Set by [`SpriteBatchPass::scene_overlay`] and
     /// [`SpriteBatchPass::scene_feedback`].
     scene_overlay: Option<SceneOverlay>,
     /// The feedback pass's view of the overlay's culler outputs, which the
     /// overlay publishes ([`SpriteBatchPass::scene_feedback`]).
     shared_culling: Option<SharedCulling>,
+}
+
+/// The scene buffer the overlay's sprites are drawn from.
+pub const SPRITE_ROWS: &str = "sprite_instances";
+
+/// Where a scene sprite pass draws from and how it frames them.
+#[derive(Clone, Copy, Debug)]
+pub struct SpriteLayer {
+    /// The scene rows buffer of [`SpriteRow`]s (`"sprite_instances"` for the
+    /// overlay).
+    pub rows: &'static str,
+    /// The camera is the frame's own orthographic view (a 2D world, panned and
+    /// zoomed by the host's camera) instead of the fixed overlay framing
+    /// (1 unit = 1 output pixel around the origin).
+    pub world: bool,
+    /// What the pass clears the target to before drawing; `None` draws over
+    /// what is there.
+    pub clear: Option<[f32; 4]>,
+}
+
+impl SpriteLayer {
+    /// The overlay over the final image: the default.
+    pub const OVERLAY: Self = Self {
+        rows: SPRITE_ROWS,
+        world: false,
+        clear: None,
+    };
 }
 
 /// The scene overlay variant's own state: a pipeline sampling the scene's
@@ -588,11 +667,16 @@ impl SpriteBatchPass {
             gpu_culling: None,
             camera_buf,
             camera_dirty: true,
+            editor: false,
             last_width: 0,
             last_height: 0,
             camera_half_extent: None,
             camera_center: [0.0, 0.0],
             clear_color: Some(wgpu::Color::BLACK),
+            grid: None,
+            rows: SPRITE_ROWS,
+            rows_list: &[SPRITE_ROWS],
+            follows_view: false,
             scene_overlay: None,
             shared_culling: None,
         }
@@ -618,6 +702,27 @@ impl SpriteBatchPass {
             helio_mats::ProgramRole::Shading,
             helio_mats::FeedbackLayout::default(),
         )
+    }
+
+    /// A grid under this layer's sprites, over its cleared background.
+    pub fn with_grid(mut self, grid: WorldGrid) -> Self {
+        self.grid = Some(grid);
+        self
+    }
+
+    /// Draws `layer` instead of the overlay's sprites (see [`SpriteLayer`]).
+    pub fn with_layer(mut self, layer: SpriteLayer) -> Self {
+        self.rows = layer.rows;
+        // One small slice per pass built, for the graph's lifetime.
+        self.rows_list = Box::leak(Box::new([layer.rows]));
+        self.follows_view = layer.world;
+        self.clear_color = layer.clear.map(|[r, g, b, a]| wgpu::Color {
+            r: f64::from(r),
+            g: f64::from(g),
+            b: f64::from(b),
+            a: f64::from(a),
+        });
+        self
     }
 
     /// The texture feedback pass of the scene overlay
@@ -1126,7 +1231,14 @@ fn create_atlas_array_texture(
 
 impl RenderPass for SpriteBatchPass {
     fn scene_buffers(&self) -> &'static [&'static str] {
-        &["sprite_instances"]
+        self.rows_list
+    }
+
+    fn set_editor_mode(&mut self, enabled: bool) {
+        if self.editor != enabled {
+            self.editor = enabled;
+            self.camera_dirty = true;
+        }
     }
 
     fn name(&self) -> &'static str {
@@ -1140,7 +1252,9 @@ impl RenderPass for SpriteBatchPass {
     /// The scene overlay is a member while some `"sprite_instances"` row is
     /// live; a pass drawing its own sprites always is.
     fn is_member(&mut self, scene: &mut helio_core::SceneContent<'_>) -> bool {
-        self.scene_overlay.is_none() || scene.holds_rows("sprite_instances")
+        // A layer that clears the image is a member while empty too: an empty
+        // 2D world is still the background.
+        self.scene_overlay.is_none() || self.clear_color.is_some() || scene.holds_rows(self.rows)
     }
 
     fn render_pass_descriptor_with_storage<'a>(
@@ -1208,6 +1322,19 @@ impl RenderPass for SpriteBatchPass {
             self.camera_dirty = true;
         }
 
+        if self.follows_view {
+            let (center, half) = ctx.camera_data.orthographic_xy_rect();
+            if self.camera_center != center || self.camera_half_extent != Some(half) {
+                self.camera_center = center;
+                self.camera_half_extent = Some(half);
+                self.camera_dirty = true;
+            }
+        }
+        if let (Some(grid), true) = (self.grid.as_mut(), self.follows_view) {
+            if let Some(half) = self.camera_half_extent {
+                grid.prepare(ctx, self.camera_center, half);
+            }
+        }
         if self.camera_dirty {
             self.camera_dirty = false;
             let half_extent = self
@@ -1226,11 +1353,12 @@ impl RenderPass for SpriteBatchPass {
             );
             let uniform = SpriteCamera {
                 view_proj: view_proj.to_cols_array_2d(),
+                parallax: [if self.editor { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0],
             };
             ctx.write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&uniform));
         }
 
-        let scene_instances = ctx.scene_buffers.get(BufferKey::of("sprite_instances"));
+        let scene_instances = ctx.scene_buffers.get(BufferKey::of(self.rows));
         let scene_epoch = scene_instances.map(|handle| handle.epoch);
         if self.scene_instances_epoch != scene_epoch {
             self.scene_instances_buf = scene_instances.map(|handle| handle.buffer.clone());
@@ -1335,6 +1463,10 @@ impl RenderPass for SpriteBatchPass {
         let Some(mut rp) = ctx.render_cmds() else {
             return Ok(());
         };
+        // The world's floor goes under every sprite.
+        if let Some(grid) = self.grid.as_ref() {
+            grid.draw(&mut rp);
+        }
         if let Some(overlay) = self.scene_overlay.as_mut() {
             // The scene's texture table, published per frame by the renderer.
             let Some(textures) = ctx

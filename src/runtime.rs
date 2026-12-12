@@ -21,6 +21,11 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
 
     p.components()
         .class::<SpriteComponent>(ClassSpec::default());
+    p.components()
+        .class::<sprites_component::Sprite2DComponent>(ClassSpec {
+            systems: &[sprites_component::animate::ANIMATE],
+            ..ClassSpec::default()
+        });
 
     // What a new component's texture choice starts as: the project's.
     p.add(pulsar_settings::project::ProjectSettingsRegistration {
@@ -32,6 +37,27 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         origin: p.origin(),
         class_name: sprites_component::SPRITE_CLASS_NAME,
         seed: sprites_component::seed_new,
+    });
+    p.add(helio_component::asset_component::NewComponentRegistration {
+        origin: p.origin(),
+        class_name: sprites_component::SPRITE2D_CLASS_NAME,
+        seed: sprites_component::seed_new_sprite2d,
+    });
+
+    // Picking, framing and box selection of 2D sprites in the viewport: a sprite
+    // is picked by its quad (the box is the hit; there is no triangle test).
+    // A 2D world is played looking straight at it, not flown through.
+    p.add(engine_backend::scene::level_view::LevelView {
+        origin: p.origin(),
+        extension: sprites_component::LEVEL2D_EXTENSION,
+        orthographic_half_height: 10.0,
+    });
+    p.add(engine_backend::subsystems::render::helio_renderer::ContentGeometryRegistration {
+        origin: p.origin(),
+        name: "sprites2d",
+        local_bounds: sprites_component::sprite2d_local_bounds,
+        hit: sprites_component::pick::sprite2d_hit,
+        triangles: |_, _| {},
     });
 
     // ── Rendering ───────────────────────────────────────────────────────────

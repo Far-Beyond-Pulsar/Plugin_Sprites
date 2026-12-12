@@ -14,7 +14,7 @@ struct CullUniforms {
     view_max: vec2<f32>,
     slot_count: u32,
     max_visible: u32,
-    _pad0: u32,
+    parallax: u32,
     scene_mode: u32,
 }
 
@@ -57,8 +57,10 @@ fn cs_cull(@builtin(global_invocation_id) gid: vec3<u32>) {
     // compare the distance to that clamped point against the sprite's
     // bounding radius (half the quad's diagonal — conservative at any
     // rotation).
-    let clamped = clamp(inst.position, uniforms.view_min, uniforms.view_max);
-    let d = inst.position - clamped;
+    // The place a following sprite is drawn at (see the batch's vertex shader).
+    let place = inst.position + 0.5 * (uniforms.view_min + uniforms.view_max) * inst.camera_follow * f32(uniforms.parallax);
+    let clamped = clamp(place, uniforms.view_min, uniforms.view_max);
+    let d = place - clamped;
     let radius = 0.5 * length(inst.size);
     if dot(d, d) > radius * radius {
         return;

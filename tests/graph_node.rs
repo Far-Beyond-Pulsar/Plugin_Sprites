@@ -294,3 +294,28 @@ fn a_disabled_plugin_has_no_nodes_and_a_graph_naming_one_says_so() {
             .is_some()
     );
 }
+
+/// The 2D world is a node of the canvas slot: the 2D preset runs it, and no
+/// 3D preset does (a 3D frame never clears or draws a canvas). The node
+/// registers with the feature, like the overlay; the canvas is the only place
+/// it is placed.
+#[test]
+fn the_2d_world_is_in_the_2d_pipeline_and_in_no_3d_one() {
+    let _serial = serial();
+    let registry = registry();
+    let ids = |preset: helio_presets::Preset| -> Vec<String> {
+        preset.nodes(&registry).into_iter().map(|node| node.id).collect()
+    };
+    let world = ids(helio_presets::Preset::Sprites2D);
+    assert!(world.iter().any(|id| id == "sprite2d_world"), "{world:?}");
+    for preset in helio_presets::Preset::ALL {
+        let nodes = ids(preset);
+        assert!(!nodes.iter().any(|id| id == "sprite2d_world"), "{preset:?}: {nodes:?}");
+    }
+    // The 2D frame carries the overlay too (a 2D HUD draws at the display slot).
+    assert!(world.iter().any(|id| id == "sprite_overlay"), "{world:?}");
+    // And nothing lit.
+    for lit in ["post_process", "unlit", "gbuffer_clear", "background"] {
+        assert!(!world.iter().any(|id| id == lit), "{lit} in {world:?}");
+    }
+}

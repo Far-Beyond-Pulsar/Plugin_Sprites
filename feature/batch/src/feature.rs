@@ -2,14 +2,18 @@
 //! scene's sprites over the final image, and its texture feedback pass.
 
 use helio_feature_api::{pass_node, Feature, FeatureRegistrar};
-use helio_frame_api::{FrameNode, Slot};
+use helio_frame_api::{FrameNode, Phase, Slot};
 use helio_pass_sprite_cull::SpriteCullPass;
 
-use crate::{SharedCulling, SpriteBatchPass};
+use crate::{SharedCulling, SpriteBatchPass, SpriteLayer};
 
 /// Most sprites the overlay draws at once, unless the host says otherwise
 /// ([`crate::SpriteSettings`]).
 pub const MAX_VISIBLE_SPRITES: u32 = 16_384;
+
+/// What a 2D world is cleared to before it draws (a dark slate, in linear light; a level's own
+/// background replaces it once the camera component carries one).
+pub const WORLD_BACKGROUND: [f32; 4] = [0.0075, 0.0090, 0.0120, 1.0];
 
 /// The scene's 2D sprites ([`crate`]): culled and sorted by their Z index on
 /// the GPU, then drawn by their own orthographic camera (1 unit = 1 output
@@ -28,6 +32,8 @@ impl Feature for SpriteFeature {
             helio_core::graph::type_name_of::<SpriteBatchPass>(),
         ]);
         registrar.consumes(crate::SPRITE_INSTANCES);
+        registrar.consumes(crate::SPRITE2D_INSTANCES);
+        registrar.consumes(helio_frame_api::selection::OBJECT_SELECTED);
         // The culler and the batcher hand each other buffers and are one unit.
         registrar.node(
             pass_node(
@@ -74,6 +80,77 @@ impl Feature for SpriteFeature {
             )
             .with_marker_after()
             .in_slot(Slot::Display, 10),
+        );
+        // A 2D world: the same culler and batcher over the 2D sprites' rows,
+        // framed by the frame's own orthographic camera, clearing the image to
+        // its background first. Only a preset that runs the canvas slot (the
+        // 2D one) places it, so a 3D frame never draws it.
+        registrar.node(
+            pass_node(
+                "sprite2d_world",
+                "Canvas: 2D World",
+                "Passes: Output",
+                "A 2D world of sprites drawn straight into the image through the frame's orthographic camera: GPU culling, sorting by layer and order, batching.",
+                |build| {
+                    let device = build.env.device;
+                    let queue = build.env.queue;
+                    let frame = build.env.frame;
+                    let layer = SpriteLayer {
+                        rows: crate::SPRITE2D_ROWS,
+                        world: true,
+                        clear: Some(WORLD_BACKGROUND),
+                    };
+                    let batch = SpriteBatchPass::scene_overlay(
+                        device,
+                        queue,
+                        frame.surface_format,
+                        helio_mats::MaterialBindingConfig::for_device(device),
+                    )
+                    .with_layer(layer)
+                    .with_grid(crate::WorldGrid::new(device, frame.surface_format));
+                    let cull = SpriteCullPass::new(
+                        device,
+                        queue,
+                        batch.instances_buffer(),
+                        batch.alive_buffer(),
+                        1,
+                        build
+                            .env
+                            .setting::<crate::SpriteSettings>()
+                            .copied()
+                            .unwrap_or_default()
+                            .max_visible,
+                    )
+                    .with_rows(crate::SPRITE2D_ROWS)
+                    .follow_frame_view();
+                    let mut batch = batch;
+                    batch.use_gpu_culling(cull.draw_order_buf.clone(), cull.indirect_buf.clone());
+                    build.graph.add_pass(Box::new(cull));
+                    build.graph.add_pass(Box::new(batch));
+                    Ok(())
+                },
+            )
+            .with_marker_after()
+            .in_slot(Slot::Canvas, 0),
+        );
+        // The 2D world's sprites in the editor's selection mask, so the outline
+        // finds a selected sprite's edge. Editor only; a preset without the
+        // selection phase (a game's) never places it.
+        registrar.node(
+            pass_node(
+                "sprite2d_selection_mask",
+                "Selection: Sprite 2D Mask",
+                "Passes: Output",
+                "Draws the selected 2D sprites' quads into the selection mask, for the outline. Editor only.",
+                |build| {
+                    build.graph.add_pass(Box::new(crate::SpriteSelectionMaskPass::new(
+                        build.env.device,
+                        crate::SPRITE2D_ROWS,
+                    )));
+                    Ok(())
+                },
+            )
+            .drawer(Phase::SelectionMask, 0),
         );
         // The overlay's texture feedback (`helio_mats::feedback`): the culled
         // sprites again, at a fraction of the resolution, into no target,

@@ -23,6 +23,9 @@
 
 struct SpriteCamera {
     view_proj: mat4x4<f32>,
+    // `x`: 1 when sprites follow the camera by their parallax (a game), 0 when
+    // they do not (the editor, where a sprite sits where its owner is).
+    parallax: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> camera: SpriteCamera;
 @group(0) @binding(1) var atlas_tex: texture_2d_array<f32>;
@@ -51,7 +54,12 @@ fn vs_main(v: VertexIn, @builtin(instance_index) instance_index: u32) -> VOut {
     let s = sin(inst.rotation);
     let local = v.quad_pos * inst.size;
     let rotated = vec2<f32>(local.x * c - local.y * s, local.x * s + local.y * c);
-    let world = rotated + inst.position;
+    // A sprite that follows the camera (a distant layer) is moved by its
+    // share of the camera's centre: the orthographic camera's clip position
+    // is `(world - centre) * scale`, so the centre is read back from its matrix.
+    let cam_scale = vec2<f32>(camera.view_proj[0][0], camera.view_proj[1][1]);
+    let cam_centre = -vec2<f32>(camera.view_proj[3][0], camera.view_proj[3][1]) / cam_scale;
+    let world = rotated + inst.position + cam_centre * inst.camera_follow * camera.parallax.x;
 
     var out: VOut;
     out.clip_pos = camera.view_proj * vec4<f32>(world, 0.0, 1.0);

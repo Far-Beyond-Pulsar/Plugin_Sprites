@@ -29,8 +29,8 @@ rather than copying rules here.
 ## Key commands (from the Pulsar-Native root)
 
 ```
-cargo check -p sprites_component -p sprites_plugin -p sprites-examples -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-radiance-cascades-2d -p helio-pass-sprite-simulate --tests
-cargo test -p sprites_component -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-radiance-cascades-2d -p helio-pass-sprite-simulate
+cargo check -p sprites_component -p sprites_plugin -p sprites-examples -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-sprite-simulate --tests
+cargo test -p sprites_component -p helio-pass-sprite-batch -p helio-pass-sprite-cull -p helio-pass-sprite-simulate
 cargo test -p one_owner          every concept has one owner (scans this plugin)
 cargo test -p installed_plugins  the installed set and absent plugins
 ```
