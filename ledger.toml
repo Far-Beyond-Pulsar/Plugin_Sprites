@@ -53,7 +53,7 @@ status = "verified"
 [[buffer]]
 key = "sprite_instances"
 producers = []
-consumers = ["helio-pass-sprite-batch", "helio-pass-sprite-cull"]
+consumers = ["helio-pass-sprite-batch"]
 owner = "helio-scene-derivations environment join (execution output)"
 disposition = "keep: authored 2D sprites, joined on the GPU from sprite_sources and the owner transform/visibility; the default graphs' 2D overlay culls, Z-sorts and draws them after post-processing (#1060)"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -75,7 +75,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-batch"
 in_default_graph = false
-reads = ["sprite_instances"]
+reads = ["object_selected", "sprite2d_instances", "sprite_instances"]
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -85,7 +85,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-cull"
 in_default_graph = false
-reads = ["sprite_instances"]
+reads = []
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -112,4 +112,36 @@ owner = "plugins/vendor/sprites/component/src/lib.rs"
 disposition = "keep: the kind's own, moved with it into its plugin (plugin-migration.md Phases B and C)"
 target_contract = "Phase C; plugin-migration.md"
 test = "none: no test names this row; the owning plugin's suites cover its behaviour"
+status = "unverified"
+
+# -- Sprite2D GPU buffer rows (Pulsar-Native#2312 gate run) --
+
+[[buffer]]
+key = "sprite2d_instances"
+producers = []
+consumers = ["helio-pass-sprite-batch"]
+owner = "sprites_component"
+disposition = "keep: Sprite2D instances joined for the 2D overlay (#2312; .agents/2D_PLAN.md)"
+target_contract = ".agents/2D_PLAN.md"
+test = "none: no named test covers the 2D rows yet (#2312)"
+status = "unverified"
+
+[[buffer]]
+key = "sprite2d_sources"
+producers = ["Sprite2DSourceRow"]
+consumers = ["sprites_component"]
+owner = "sprites_component"
+disposition = "keep: Sprite2D's source rows, the join input of sprite2d_instances (#2312; .agents/2D_PLAN.md)"
+target_contract = ".agents/2D_PLAN.md"
+test = "none: no named test covers the 2D rows yet (#2312)"
+status = "unverified"
+
+[[site]]
+pattern = "asset-binding"
+file = "plugins/vendor/sprites/component/src/sprite2d.rs"
+count = 1
+owner = "plugins/vendor/sprites/component/src/sprite2d.rs"
+disposition = "keep: Sprite2D's own asset binding (the 2D source rows, #2312)"
+target_contract = ".agents/2D_PLAN.md"
+test = "none: no named test covers the 2D rows yet (#2312)"
 status = "unverified"
