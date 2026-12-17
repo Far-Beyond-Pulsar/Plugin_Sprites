@@ -8,7 +8,7 @@ use helio_core::graph::{ResourceBuilder, ResourceSize};
 use helio_core::{
     BufferKey, PassContext, PrepareContext, RenderPass, ResourceKey, Result as HelioResult,
 };
-use helio_frame_api::selection::{MASK_DEPTH, OBJECT_SELECTED};
+use helio_frame_api::selection::{MASK_DEPTH, MASK_OWNER, OBJECT_REMOTE_SELECTED, OBJECT_SELECTED};
 use helio_scene_join::COMPONENT_OWNERS_KEY;
 
 #[repr(C)]
@@ -26,8 +26,9 @@ pub struct SpriteSelectionMaskPass {
     pipeline: wgpu::RenderPipeline,
     bgl: wgpu::BindGroupLayout,
     camera: wgpu::Buffer,
-    /// The epochs of the three scene buffers the bind group was made for.
-    bound: Option<([u64; 3], wgpu::BindGroup)>,
+    /// The epochs of the four scene buffers the bind group was made for.
+    no_remote: wgpu::Buffer,
+    bound: Option<([u64; 4], wgpu::BindGroup)>,
     instances: u32,
 }
 
@@ -69,6 +70,7 @@ impl SpriteSelectionMaskPass {
                 storage(1),
                 storage(2),
                 storage(3),
+                storage(4),
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -87,7 +89,16 @@ impl SpriteSelectionMaskPass {
                     buffers: &[],
                     compilation_options: Default::default(),
                 },
-                fragment: None,
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::R32Uint,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
                     cull_mode: None,
@@ -112,7 +123,19 @@ impl SpriteSelectionMaskPass {
             mapped_at_creation: false,
         });
         let keys: &'static [&'static str] =
-            Box::leak(Box::new([rows, COMPONENT_OWNERS_KEY.as_str(), OBJECT_SELECTED.name()]));
+            Box::leak(Box::new([
+                rows,
+                COMPONENT_OWNERS_KEY.as_str(),
+                OBJECT_SELECTED.name(),
+                OBJECT_REMOTE_SELECTED.name(),
+            ]));
+        // Bound where no remote rows are published: every object reads as not selected remotely.
+        let no_remote = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Sprite Selection No Remote Rows"),
+            size: 16,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
         Self {
             editor: false,
             rows,
@@ -120,6 +143,7 @@ impl SpriteSelectionMaskPass {
             pipeline,
             bgl,
             camera,
+            no_remote,
             bound: None,
             instances: 0,
         }
@@ -137,6 +161,7 @@ impl RenderPass for SpriteSelectionMaskPass {
 
     fn declare_resources(&self, builder: &mut ResourceBuilder) {
         builder.write_depth(MASK_DEPTH, ResourceSize::MatchSurface);
+        builder.write_color(MASK_OWNER, helio_core::graph::ResourceFormat::R32Uint, ResourceSize::MatchSurface);
     }
 
     fn set_editor_mode(&mut self, enabled: bool) {
@@ -169,16 +194,28 @@ impl RenderPass for SpriteSelectionMaskPass {
         _target: &'a wgpu::TextureView,
         _depth: &'a wgpu::TextureView,
         resources: &'a helio_core::ResourceRegistry<'a>,
-        _storage: &'a mut helio_core::RenderFrameStorage,
+        storage: &'a mut helio_core::RenderFrameStorage,
     ) -> Option<wgpu::RenderPassDescriptor<'a>> {
         if !self.editor {
             return None;
         }
         let mask =
             resources.read_texture_view(ResourceKey::new(MASK_DEPTH), "SpriteSelectionMask")?;
+        let owner =
+            resources.read_texture_view(ResourceKey::new(MASK_OWNER), "SpriteSelectionMask")?;
+        let color_attachments: &'a [Option<wgpu::RenderPassColorAttachment<'a>>] = storage
+            .retain_boxed_slice(Box::new([Some(wgpu::RenderPassColorAttachment {
+                view: owner,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })]));
         Some(wgpu::RenderPassDescriptor {
             label: Some("Sprite Selection Mask"),
-            color_attachments: &[],
+            color_attachments,
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: mask,
                 depth_ops: Some(wgpu::Operations {
@@ -204,7 +241,13 @@ impl RenderPass for SpriteSelectionMaskPass {
         ) else {
             return Ok(());
         };
-        let epochs = [instances.epoch, owners.epoch, selected.epoch];
+        let remote = ctx.scene_buffers.get(OBJECT_REMOTE_SELECTED.key());
+        let epochs = [
+            instances.epoch,
+            owners.epoch,
+            selected.epoch,
+            remote.map_or(0, |handle| handle.epoch),
+        ];
         if self.bound.as_ref().is_none_or(|(held, _)| *held != epochs) {
             let group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Sprite Selection Mask BG"),
@@ -225,6 +268,10 @@ impl RenderPass for SpriteSelectionMaskPass {
                     wgpu::BindGroupEntry {
                         binding: 3,
                         resource: selected.buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: remote.map_or(&self.no_remote, |handle| &handle.buffer).as_entire_binding(),
                     },
                 ],
             });

@@ -34,6 +34,7 @@ impl Feature for SpriteFeature {
         registrar.consumes(crate::SPRITE_INSTANCES);
         registrar.consumes(crate::SPRITE2D_INSTANCES);
         registrar.consumes(helio_frame_api::selection::OBJECT_SELECTED);
+        registrar.consumes(helio_frame_api::selection::OBJECT_REMOTE_SELECTED);
         // The culler and the batcher hand each other buffers and are one unit.
         registrar.node(
             pass_node(
