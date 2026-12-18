@@ -8,7 +8,7 @@ use std::sync::Arc;
 // The plugin as a game links it: its root, with every registration.
 use sprites_plugin as _;
 
-use engine_backend::scene::{SceneWorldExt, SpawnObject, Transform, Visibility};
+use engine_backend::scene::{SceneWorldExt, SpawnObject, Transform, TransformValue, Visibility};
 use helio_core::ENTITY_GENERATIONS_KEY;
 use helio_scene_join::{
     BufferHandle, BufferKey, SceneBufferProjection, SceneDerivation, SceneDerivationContext,
@@ -147,11 +147,11 @@ fn sprites_are_placed_in_2d_by_their_owner() {
     let owner = place(
         &mut scene,
         "sprite",
-        Transform {
+        Transform::new(TransformValue {
             position: [120.0, -40.0, 999.0],
             rotation: [0.0, 0.0, 90.0],
             scale: [2.0, 0.5, 1.0],
-        },
+        }),
     );
     let sprite = SpriteComponent {
         tint: [0.0, 1.0, 0.0, 1.0],
