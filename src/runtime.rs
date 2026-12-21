@@ -52,13 +52,23 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         extension: sprites_component::LEVEL2D_EXTENSION,
         orthographic_half_height: 10.0,
     });
-    p.add(engine_backend::subsystems::render::helio_renderer::ContentGeometryRegistration {
-        origin: p.origin(),
-        name: "sprites2d",
-        local_bounds: sprites_component::sprite2d_local_bounds,
-        hit: sprites_component::pick::sprite2d_hit,
-        triangles: |_, _| {},
-    });
+    p.add(
+        engine_backend::subsystems::render::helio_renderer::PickRegistration {
+            origin: p.origin(),
+            name: "sprites2d",
+            shape: |world, object| {
+                sprites_component::sprite2d_local_bounds(world, object).map(|(min, max)| {
+                    engine_backend::subsystems::render::helio_renderer::PickShape::Custom {
+                        min,
+                        max,
+                    }
+                })
+            },
+            hit: Some(sprites_component::pick::sprite2d_hit),
+            triangles: None,
+            sub_objects: None,
+        },
+    );
 
     // ── Rendering ───────────────────────────────────────────────────────────
 
