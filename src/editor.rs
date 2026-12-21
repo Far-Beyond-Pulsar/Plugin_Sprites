@@ -1,7 +1,7 @@
 //! What the sprites plugin registers for the editor (the `editor` feature):
 //! its level editor entries.
 
-use sprites_editor::{level2d, level_editor};
+use sprites_editor::{level_editor, level2d};
 use ui_level_editor::extend::{CreateEntry, LevelKindRegistration};
 
 /// Everything the sprites plugin registers for the editor.
@@ -9,7 +9,8 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
     // ── Level editor ────────────────────────────────────────────────────────
 
     // The 2D level: a `.level2d` the level editor opens in the front
-    // orthographic view, running the 2D world's pipeline.
+    // orthographic view, running the 2D world's pipeline. Its picker offers
+    // the front view only, and a new file starts with a camera.
     p.add(LevelKindRegistration {
         origin: p.origin(),
         id: "sprites.level2d",
@@ -18,6 +19,8 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         icon: level2d::icon,
         color: 0xA78BFA,
         camera_mode: level2d::camera_mode,
+        camera_modes: level2d::camera_modes,
+        default_objects: level2d::default_objects,
         render_pipeline: level2d::render_pipeline,
     });
 
