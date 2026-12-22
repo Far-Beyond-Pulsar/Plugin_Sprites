@@ -306,7 +306,7 @@ fn the_2d_world_is_in_the_2d_pipeline_and_in_no_3d_one() {
     let ids = |preset: helio_presets::Preset| -> Vec<String> {
         preset.nodes(&registry).into_iter().map(|node| node.id).collect()
     };
-    let world = ids(helio_presets::Preset::Sprites2D);
+    let world = ids(helio_presets::Preset::Canvas2D);
     assert!(world.iter().any(|id| id == "sprite2d_world"), "{world:?}");
     for preset in helio_presets::Preset::ALL {
         let nodes = ids(preset);
