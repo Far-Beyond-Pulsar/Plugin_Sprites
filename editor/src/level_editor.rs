@@ -9,7 +9,7 @@
 //! turning and scaling the object (gizmo or transform fields) moves the
 //! sprite; the 3D camera does not.
 
-use sprites_component::{Sprite2DComponent, SpriteComponent};
+use sprites_component::{Sprite2DComponent, SpriteComponent, World2DComponent};
 use ui_level_editor::LevelEditorState;
 use ui_level_editor::commands::{CommandResult, TypedComponent};
 use ui_level_editor::extend::add_object;
@@ -61,7 +61,8 @@ pub fn create_sprite2d(
 }
 
 /// The 2D quick-add button: its icon and tooltip.
-pub const QUICK_ADD_2D: (fn() -> ui::IconName, &str) = (|| ui::IconName::Image, "Add 2D World Sprite");
+pub const QUICK_ADD_2D: (fn() -> ui::IconName, &str) =
+    (|| ui::IconName::Image, "Add 2D World Sprite");
 
 /// What the 2D quick-add does: a default sprite at the origin of the world.
 pub fn create_default_sprite2d(state: &mut LevelEditorState) -> CommandResult {
@@ -75,4 +76,30 @@ pub const QUICK_ADD: (fn() -> ui::IconName, &str) = (|| ui::IconName::Image, "Ad
 /// view.
 pub fn create_default_sprite(state: &mut LevelEditorState) -> CommandResult {
     create_sprite(state, [0.0, 0.0], SpriteComponent::default())
+}
+
+/// Name of the object [`create_world2d`] adds.
+pub const WORLD2D_OBJECT_NAME: &str = "2D World";
+
+/// Add the 2D level's settings (background colour and grid): an object named
+/// [`WORLD2D_OBJECT_NAME`] holding a default `World2DComponent`, as one
+/// undoable command, and select it.
+pub fn create_world2d(state: &mut LevelEditorState) -> CommandResult {
+    add_object(
+        state,
+        WORLD2D_OBJECT_NAME,
+        ObjectType::Empty,
+        Transform::default(),
+        vec![TypedComponent::new(World2DComponent::default())],
+    )
+}
+
+/// The World Settings section's line about the settings on `object`, `enabled`
+/// or not.
+pub fn describe_world2d(object: &str, enabled: bool) -> String {
+    if enabled {
+        format!("The background and grid are {object}'s World2DComponent.")
+    } else {
+        format!("{object}'s World2DComponent is disabled, so the defaults are drawn.")
+    }
 }

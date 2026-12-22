@@ -7,7 +7,7 @@ name = "Sprites"
 description = "2D sprites drawn over the scene: their component, rows, image binding and the renderer feature that culls, batches and draws them"
 enabled_by_default = true
 provides = [
-  { id = "pulsar.sprites.rows", kind = "buffer", members = ["sprite_instances", "sprite2d_instances"] },
+  { id = "pulsar.sprites.rows", kind = "buffer", members = ["sprite_instances", "sprite2d_instances", "world2d_rows"] },
 ]
 # Optional: sprite materials bind through the materials' api when present.
 requires = [

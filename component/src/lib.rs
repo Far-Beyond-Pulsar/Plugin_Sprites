@@ -20,9 +20,11 @@ pub mod animate;
 pub mod component;
 pub mod pick;
 pub mod sprite2d;
+pub mod world2d;
 
 pub use component::*;
 pub use sprite2d::*;
+pub use world2d::*;
 
 use pulsar_scenedb::gpu::{GpuMirrorHandle, SceneGpuStore};
 use pulsar_scenedb_derive::SceneStore;
@@ -114,6 +116,7 @@ pub fn register_columns(store: &mut SceneGpuStore, device: &std::sync::Arc<wgpu:
     // The join places them as the sprite overlay's rows.
     SpriteSourceRow::register_gpu_columns_growable(store, 64, device);
     register_sprite2d_columns(store, device);
+    register_world2d_columns(store, device);
 }
 
 /// The sprites' scene rows: the plugin's join from source rows to the
@@ -128,6 +131,7 @@ pub fn derivation(
         helio_pass_sprite_batch::scene_rows::SpriteSources {
             overlay: helio_scene_join::BufferKey::of(SPRITE_SOURCES_BUFFER),
             world: helio_scene_join::BufferKey::of(SPRITE2D_SOURCES_BUFFER),
+            world_settings: helio_scene_join::BufferKey::of(WORLD2D_SOURCES_BUFFER),
         },
     ))
 }

@@ -49,6 +49,7 @@ mod selection;
 mod world_grid;
 pub use selection::SpriteSelectionMaskPass;
 pub use world_grid::WorldGrid;
+pub use feature::WORLD_BACKGROUND;
 pub use settings::{SpriteSettings, SPRITES};
 
 pub use feature::SpriteFeature;
@@ -215,6 +216,24 @@ pub const SPRITE2D_ROWS: &str = "sprite2d_instances";
 pub const SPRITE2D_INSTANCES: helio_core::BufferContract<SpriteRow> =
     helio_core::BufferContract::new(SPRITE2D_ROWS);
 
+/// A 2D world's level settings as its pass reads them: the packed first row of
+/// [`WORLD2D_ROWS`] (all zero: none, so the default background and grid).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct World2DRow {
+    /// Linear background colour.
+    pub background: [f32; 4],
+    /// `[live, show_grid, 0, 0]`.
+    pub flags: [u32; 4],
+}
+
+/// The scene buffer a 2D world's settings are read from.
+pub const WORLD2D_ROWS: &str = "world2d_rows";
+
+/// The 2D world's settings row.
+pub const WORLD2D_SETTINGS: helio_core::BufferContract<World2DRow> =
+    helio_core::BufferContract::new(WORLD2D_ROWS);
+
 impl From<SpriteInstance> for SpriteRow {
     fn from(value: SpriteInstance) -> Self {
         Self {
@@ -352,7 +371,7 @@ pub struct SpriteBatchPass {
     camera_half_extent: Option<[f32; 2]>,
     camera_center: [f32; 2],
     clear_color: Option<wgpu::Color>,
-    /// A grid drawn under the sprites of a world layer ([`WorldGrid`]).
+    /// The background and grid drawn under the sprites of a world layer ([`WorldGrid`]).
     grid: Option<WorldGrid>,
     /// The scene rows buffer this pass draws ([`SpriteLayer::rows`]).
     rows: &'static str,
@@ -704,8 +723,11 @@ impl SpriteBatchPass {
         )
     }
 
-    /// A grid under this layer's sprites, over its cleared background.
+    /// The background and grid under this layer's sprites, over its cleared
+    /// image. Call it after [`with_layer`](Self::with_layer).
     pub fn with_grid(mut self, grid: WorldGrid) -> Self {
+        // The layer also reads the world's settings.
+        self.rows_list = Box::leak(Box::new([self.rows, WORLD2D_ROWS]));
         self.grid = Some(grid);
         self
     }

@@ -202,3 +202,52 @@ fn sprites_are_placed_in_2d_by_their_owner() {
     let out = join.run(&mut scene);
     assert_eq!(row(&join, &out), [0.0; 20], "disabled");
 }
+
+/// A 2D level's settings (Plugin_Sprites#12): the join packs the live
+/// component into the first row of `world2d_rows`, and writes none for a
+/// disabled component or a hidden owner, so the pass draws the default.
+#[test]
+fn the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped() {
+    use sprites_component::World2DComponent;
+    let Some((device, queue)) = device() else {
+        eprintln!("skipping: no GPU adapter available");
+        return;
+    };
+    let mut scene = SceneDb::new();
+    // Another object first, so the settings' own row index is not 0.
+    place(&mut scene, "other", Transform::default());
+    let owner = place(&mut scene, "2D World", Transform::default());
+    let settings = World2DComponent {
+        background: [0.25, 0.5, 0.75, 1.0],
+        show_grid: false,
+        ..Default::default()
+    };
+    let instance = pulsar_world_registry::attach_value(&mut scene.world, owner, settings).unwrap();
+
+    engine_backend::scene::ensure_gpu_mirror(&mut scene, Arc::clone(&device), Arc::clone(&queue));
+    let mut join = Join {
+        join: engine_backend::scene::environment_join(&device),
+        device,
+        queue,
+    };
+    let row = |join: &Join, out: &SceneBufferProjection| -> helio_pass_sprite_batch::World2DRow {
+        join.read::<helio_pass_sprite_batch::World2DRow>(out, "world2d_rows")[0]
+    };
+
+    let out = join.run(&mut scene);
+    assert_eq!(row(&join, &out).background, [0.25, 0.5, 0.75, 1.0]);
+    assert_eq!(row(&join, &out).flags, [1, 0, 0, 0]);
+
+    let none: helio_pass_sprite_batch::World2DRow = bytemuck::Zeroable::zeroed();
+    scene.world.get_mut::<Visibility>(owner).unwrap().visible = false;
+    let out = join.run(&mut scene);
+    assert_eq!(row(&join, &out), none, "a hidden owner drops it");
+    scene.world.get_mut::<Visibility>(owner).unwrap().visible = true;
+    scene
+        .world
+        .get_mut::<World2DComponent>(instance)
+        .unwrap()
+        .enabled = false;
+    let out = join.run(&mut scene);
+    assert_eq!(row(&join, &out), none, "disabled");
+}

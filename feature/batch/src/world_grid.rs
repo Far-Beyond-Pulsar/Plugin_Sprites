@@ -1,8 +1,11 @@
-//! The 2D world's background grid ([`WorldGrid`]): drawn by a world layer's
-//! pass right after it clears the image and before its sprites, so it reads as
-//! the world's floor, not as something placed in it. See `world_grid.wgsl`.
+//! The 2D world's background and grid ([`WorldGrid`]): drawn by a world
+//! layer's pass right after it clears the image and before its sprites, so it
+//! reads as the world's floor, not as something placed in it. The level's
+//! settings (`"world2d_rows"`: background colour, grid on or off) are read by
+//! the shader itself. See `world_grid.wgsl`.
 
 use bytemuck::{Pod, Zeroable};
+use helio_core::BufferKey;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -11,11 +14,16 @@ struct GridUniform {
     half: [f32; 2],
 }
 
-/// A fullscreen grid over the world rectangle a layer shows.
+/// A fullscreen background and grid over the world rectangle a layer shows.
 pub struct WorldGrid {
     pipeline: wgpu::RenderPipeline,
-    bind_group: wgpu::BindGroup,
+    bgl: wgpu::BindGroupLayout,
+    bind_group: Option<wgpu::BindGroup>,
     buffer: wgpu::Buffer,
+    /// The all-zero settings row bound while the scene publishes none.
+    no_settings: wgpu::Buffer,
+    /// The scene's settings rows and their epoch.
+    settings: Option<(u64, wgpu::Buffer)>,
     shown: Option<GridUniform>,
 }
 
@@ -28,16 +36,28 @@ impl WorldGrid {
         );
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Sprite World Grid BGL"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
         });
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Sprite World Grid Uniform"),
@@ -45,13 +65,12 @@ impl WorldGrid {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Sprite World Grid BG"),
-            layout: &bgl,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buffer.as_entire_binding(),
-            }],
+        // A new buffer is zeroed: no settings.
+        let no_settings = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Sprite World Grid No Settings"),
+            size: std::mem::size_of::<crate::World2DRow>() as u64,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Sprite World Grid PL"),
@@ -88,24 +107,61 @@ impl WorldGrid {
         );
         Self {
             pipeline,
-            bind_group,
+            bgl,
+            bind_group: None,
             buffer,
+            no_settings,
+            settings: None,
             shown: None,
         }
     }
 
-    /// The world rectangle the layer shows this frame.
-    pub(crate) fn prepare(&mut self, ctx: &helio_core::PrepareContext, centre: [f32; 2], half: [f32; 2]) {
+    /// The world rectangle the layer shows this frame, and the level's
+    /// settings rows as the scene publishes them.
+    pub(crate) fn prepare(
+        &mut self,
+        ctx: &helio_core::PrepareContext,
+        centre: [f32; 2],
+        half: [f32; 2],
+    ) {
         let now = GridUniform { centre, half };
         if self.shown.map(|s| (s.centre, s.half)) != Some((centre, half)) {
             ctx.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&now));
             self.shown = Some(now);
         }
+        let published = ctx.scene_buffers.get(BufferKey::of(crate::WORLD2D_ROWS));
+        if self.settings.as_ref().map(|(epoch, _)| *epoch) != published.map(|h| h.epoch) {
+            self.settings = published.map(|h| (h.epoch, h.buffer.clone()));
+            self.bind_group = None;
+        }
+        if self.bind_group.is_none() {
+            let settings = self
+                .settings
+                .as_ref()
+                .map_or(&self.no_settings, |(_, buffer)| buffer);
+            self.bind_group = Some(ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Sprite World Grid BG"),
+                layout: &self.bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: settings.as_entire_binding(),
+                    },
+                ],
+            }));
+        }
     }
 
     pub(crate) fn draw(&self, pass: &mut helio_core::RenderCmds<'_>) {
+        let Some(bind_group) = self.bind_group.as_ref() else {
+            return;
+        };
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_bind_group(0, bind_group, &[]);
         pass.draw(0..3, 0..1);
     }
 }

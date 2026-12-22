@@ -11,8 +11,9 @@ use crate::{SharedCulling, SpriteBatchPass, SpriteLayer};
 /// ([`crate::SpriteSettings`]).
 pub const MAX_VISIBLE_SPRITES: u32 = 16_384;
 
-/// What a 2D world is cleared to before it draws (a dark slate, in linear light; a level's own
-/// background replaces it once the camera component carries one).
+/// What a 2D world is cleared to before it draws (a dark slate, in linear light) when the
+/// level holds no `World2DComponent`; its background replaces it (drawn by the
+/// grid pass).
 pub const WORLD_BACKGROUND: [f32; 4] = [0.0075, 0.0090, 0.0120, 1.0];
 
 /// The scene's 2D sprites ([`crate`]): culled and sorted by their Z index on
@@ -33,6 +34,7 @@ impl Feature for SpriteFeature {
         ]);
         registrar.consumes(crate::SPRITE_INSTANCES);
         registrar.consumes(crate::SPRITE2D_INSTANCES);
+        registrar.consumes(crate::WORLD2D_SETTINGS);
         registrar.consumes(helio_frame_api::selection::OBJECT_SELECTED);
         registrar.consumes(helio_frame_api::selection::OBJECT_REMOTE_SELECTED);
         // The culler and the batcher hand each other buffers and are one unit.
