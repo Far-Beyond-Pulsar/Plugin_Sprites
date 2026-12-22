@@ -40,6 +40,7 @@ impl Feature for SpriteFeature {
         registrar.consumes(crate::SPRITE_INSTANCES);
         registrar.consumes(crate::SPRITE2D_INSTANCES);
         registrar.consumes(crate::WORLD2D_SETTINGS);
+        registrar.consumes(helio_frame_api::canvas::MASK_USERS);
         registrar.consumes(helio_frame_api::selection::OBJECT_SELECTED);
         registrar.consumes(helio_frame_api::selection::OBJECT_REMOTE_SELECTED);
         // The culler and the batcher hand each other buffers and are one unit.
@@ -186,6 +187,37 @@ impl Feature for SpriteFeature {
                 },
             )
             .in_slot(Slot::Canvas, 1),
+        );
+        // Which of the 2D world's pixels its lighting leaves alone or lights
+        // by another layer: the world's sprites again, into the canvas lit
+        // mask. In the frame only while one is unlit or off light layer 0.
+        registrar.node(
+            pass_node(
+                "sprite2d_lit_mask",
+                "Canvas: 2D Lit Mask",
+                "Passes: Output",
+                "The 2D world's unlit and light-layer sprites, noted for the canvas lighting. Allocates and draws nothing while every sprite is lit on the first light layer.",
+                |build| {
+                    let device = build.env.device;
+                    let queue = build.env.queue;
+                    let culling = build.env.shared(WorldCulling::default).0.clone();
+                    let batch = SpriteBatchPass::scene_lit_mask(
+                        device,
+                        queue,
+                        helio_mats::MaterialBindingConfig::for_device(device),
+                        culling,
+                    )
+                    .with_layer(SpriteLayer {
+                        rows: crate::SPRITE2D_ROWS,
+                        world: true,
+                        clear: None,
+                    });
+                    build.graph.add_pass(Box::new(batch));
+                    Ok(())
+                },
+            )
+            .with_marker_after()
+            .in_slot(Slot::Canvas, 3),
         );
         // The 2D world's sprites in the editor's selection mask, so the outline
         // finds a selected sprite's edge. Editor only; a preset without the

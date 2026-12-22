@@ -45,6 +45,7 @@ engine_state = { workspace = true }
 helio = { workspace = true }
 helio-core = { workspace = true }
 helio-pass-sprite-batch = { workspace = true }
+helio-frame-api = { workspace = true }
 helio-scene-join = { workspace = true }
 pulsar_scenedb = { workspace = true }
 wgpu = { workspace = true }

@@ -2,6 +2,7 @@
 //! sprite with a size, at its owner's X and Y (2D), turned by its roll,
 //! scaled by its X and Y scale; each keeps its source row (the sprite passes
 //! cull every row).
+use helio_frame_api::canvas::{LAYER_USERS, MASK_USERS};
 use helio_scene_join::{placement::*, BufferKey, Placement, RowJoin, RowJoinKeys, RowTable};
 
 /// A 2D sprite at its owner's X and Y, turned by its roll (`rows_sprites.wgsl`):
@@ -30,6 +31,23 @@ pub const WORLD2D_KEY: BufferKey = BufferKey::of(crate::WORLD2D_ROWS);
 pub const WORLD2D_ROW_BYTES: u64 = 8 * 4;
 /// The row's live word: zero for a disabled component.
 const WORLD2D_LIVE_WORD: u32 = 4;
+
+/// A sprite source row's canvas class word (`SpriteRow::canvas_class`).
+pub const SPRITE_CLASS_WORD: u32 = 18;
+
+fn class_table(label: &'static str, key: &'static str, source: BufferKey, bits: u32) -> RowTable {
+    RowTable::new(
+        label,
+        BufferKey::of(key),
+        source,
+        SPRITE_SOURCE_ROW_BYTES,
+        1,
+        GATE_HIDDEN,
+    )
+    .slice(SPRITE_CLASS_WORD, 1)
+    .gated_on_bits(SPRITE_CLASS_WORD, bits)
+    .packed(1)
+}
 
 /// Where the sprites' source rows live: the overlay's and the 2D world's.
 #[derive(Clone, Copy)]
@@ -63,6 +81,28 @@ pub fn scene_rows(device: &wgpu::Device, keys: RowJoinKeys, sources: SpriteSourc
                 SPRITES2D_KEY,
                 sources.world,
                 SPRITE2D_PLACEMENT,
+            ),
+            // Whether anything on the world needs the canvas lit mask, and
+            // which light layers past the first it uses
+            // (`helio_frame_api::canvas`): one row, the class word of a
+            // sprite that has one, gated on the word (or its layer's bit).
+            class_table(
+                "Canvas Mask Users",
+                MASK_USERS.name(),
+                sources.world,
+                u32::MAX,
+            ),
+            class_table(
+                "Canvas Layer 1 Users",
+                LAYER_USERS[0].name(),
+                sources.world,
+                2,
+            ),
+            class_table(
+                "Canvas Layer 2 Users",
+                LAYER_USERS[1].name(),
+                sources.world,
+                4,
             ),
             // Level-wide: the one live settings row is packed into row 0.
             RowTable::new(

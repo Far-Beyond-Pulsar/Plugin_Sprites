@@ -21,6 +21,8 @@ fn the_sprite_shaders_validate_with_the_instance_row() {
                 // The scene overlay's feedback fragment notes the image it reads.
                 helio_mats::TEXTURE_DEMAND_SNIPPET,
                 helio_mats::SCENE_TEXTURE_TABLE_SNIPPET,
+                // The scene overlay's lit-mask fragment.
+                helio_frame_api::canvas::MASK_WGSL,
             ],
         );
         // The overlay's texture table, declared as its pass declares it.

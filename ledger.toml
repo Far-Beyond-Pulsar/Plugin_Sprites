@@ -153,7 +153,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-batch"
 in_default_graph = false
-reads = ["object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "world2d_rows"]
+reads = ["canvas_mask_users", "object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "world2d_rows"]
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"

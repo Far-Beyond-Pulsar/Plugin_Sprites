@@ -346,7 +346,8 @@ fn the_2d_pipeline_notes_sprite_texture_demand() {
             .collect()
     };
     let canvas = ids(helio_presets::Preset::Canvas2D);
-    for node in ["sprite2d_feedback", "sprite2d_overlay_feedback"] {
+    // The lit mask follows the world it reads the culling of.
+    for node in ["sprite2d_lit_mask", "sprite2d_feedback", "sprite2d_overlay_feedback"] {
         assert!(canvas.iter().any(|id| id == node), "{node}: {canvas:?}");
         for preset in helio_presets::Preset::ALL {
             let nodes = ids(preset);
@@ -356,4 +357,5 @@ fn the_2d_pipeline_notes_sprite_texture_demand() {
     // The world is drawn (and culled) before its feedback reads the culling.
     let at = |node: &str| canvas.iter().position(|id| id == node).unwrap();
     assert!(at("sprite2d_world") < at("sprite2d_feedback"), "{canvas:?}");
+    assert!(at("sprite2d_world") < at("sprite2d_lit_mask"), "{canvas:?}");
 }

@@ -251,3 +251,60 @@ fn the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped() {
     let out = join.run(&mut scene);
     assert_eq!(row(&join, &out), none, "disabled");
 }
+
+/// Light layers and unlit sprites (Plugin_Light2D#5): the join publishes the
+/// canvas lit-mask rows only while a sprite of the 2D world is not lit on light
+/// layer 0, and which layers past it are used, so a level that uses neither
+/// allocates no mask.
+#[test]
+fn the_canvas_mask_rows_follow_unlit_and_layered_sprites() {
+    use helio_frame_api::canvas::{LAYER_USERS, MASK_USERS};
+    use sprites_component::Sprite2DComponent;
+    let Some((device, queue)) = device() else {
+        eprintln!("skipping: no GPU adapter available");
+        return;
+    };
+    let mut scene = SceneDb::new();
+    let owner = place(&mut scene, "sprite", Transform::default());
+    let instance =
+        pulsar_world_registry::attach_value(&mut scene.world, owner, Sprite2DComponent::default())
+            .unwrap();
+
+    engine_backend::scene::ensure_gpu_mirror(&mut scene, Arc::clone(&device), Arc::clone(&queue));
+    let mut join = Join {
+        join: engine_backend::scene::environment_join(&device),
+        device,
+        queue,
+    };
+    let users = |join: &Join, out: &SceneBufferProjection| -> [u32; 3] {
+        [MASK_USERS, LAYER_USERS[0], LAYER_USERS[1]]
+            .map(|contract| join.read::<u32>(out, contract.name())[0])
+    };
+
+    let out = join.run(&mut scene);
+    assert_eq!(users(&join, &out), [0, 0, 0], "lit on layer 0: no mask");
+
+    scene
+        .world
+        .get_mut::<Sprite2DComponent>(instance)
+        .unwrap()
+        .unlit = true;
+    let out = join.run(&mut scene);
+    assert_eq!(users(&join, &out), [1, 0, 0]);
+
+    {
+        let mut sprite = scene.world.get_mut::<Sprite2DComponent>(instance).unwrap();
+        sprite.unlit = false;
+        sprite.light_layer = 2;
+    }
+    let out = join.run(&mut scene);
+    assert_eq!(users(&join, &out), [4, 0, 4]);
+
+    scene.world.get_mut::<Visibility>(owner).unwrap().visible = false;
+    let out = join.run(&mut scene);
+    assert_eq!(
+        users(&join, &out),
+        [0, 0, 0],
+        "a hidden sprite uses nothing"
+    );
+}

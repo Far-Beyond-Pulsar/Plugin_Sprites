@@ -119,7 +119,11 @@ pub struct SpriteInstance {
     /// world (parallax `1 - camera_follow`). Zero is the default so a row that
     /// never sets it, an all-zero one included, behaves as before.
     pub camera_follow: f32,
-    _pad_tail: [u32; 2],
+    /// How a 2D world's lighting treats the sprite
+    /// ([`helio_frame_api::canvas::class_word`]): zero, the default, is lit
+    /// on light layer 0.
+    pub canvas_class: u32,
+    _pad_tail: u32,
 }
 
 impl SpriteInstance {
@@ -134,7 +138,8 @@ impl SpriteInstance {
             color: [1.0, 1.0, 1.0, 1.0],
             atlas_layer: 0,
             camera_follow: 0.0,
-            _pad_tail: [0; 2],
+            canvas_class: 0,
+            _pad_tail: 0,
         }
     }
 
@@ -168,6 +173,12 @@ impl SpriteInstance {
         self
     }
 
+    /// The lit-mask class word ([`Self::canvas_class`]).
+    pub fn with_canvas_class(mut self, class_word: u32) -> Self {
+        self.canvas_class = class_word;
+        self
+    }
+
     /// The share of the camera's position the sprite follows
     /// ([`Self::camera_follow`]).
     pub fn with_camera_follow(mut self, follow: f32) -> Self {
@@ -195,7 +206,8 @@ pub struct SpriteRow {
     pub color: [f32; 4],
     pub atlas_layer: u32,
     pub _pad_tail_0: u32,
-    pub _pad_tail_1: u32,
+    /// `SpriteInstance::canvas_class`.
+    pub canvas_class: u32,
     pub _pad_tail_2: u32,
 }
 
@@ -250,8 +262,8 @@ impl From<SpriteInstance> for SpriteRow {
             atlas_layer: value.atlas_layer,
             // The sprite's `camera_follow`, as bits.
             _pad_tail_0: value.camera_follow.to_bits(),
-            _pad_tail_1: value._pad_tail[0],
-            _pad_tail_2: value._pad_tail[1],
+            canvas_class: value.canvas_class,
+            _pad_tail_2: value._pad_tail,
         }
     }
 }
@@ -268,7 +280,8 @@ impl From<SpriteRow> for SpriteInstance {
             color: value.color,
             atlas_layer: value.atlas_layer,
             camera_follow: f32::from_bits(value._pad_tail_0),
-            _pad_tail: [value._pad_tail_1, value._pad_tail_2],
+            canvas_class: value.canvas_class,
+            _pad_tail: value._pad_tail_2,
         }
     }
 }
@@ -386,6 +399,8 @@ pub struct SpriteBatchPass {
     /// The feedback pass's view of the overlay's culler outputs, which the
     /// overlay publishes ([`SpriteBatchPass::scene_feedback`]).
     shared_culling: Option<SharedCulling>,
+    /// The canvas lit mask pass ([`SpriteBatchPass::scene_lit_mask`]).
+    lit_mask: bool,
 }
 
 /// The scene buffer the overlay's sprites are drawn from.
@@ -698,6 +713,7 @@ impl SpriteBatchPass {
             follows_view: false,
             scene_overlay: None,
             shared_culling: None,
+            lit_mask: false,
         }
     }
 
@@ -720,7 +736,34 @@ impl SpriteBatchPass {
             material_binding,
             helio_mats::ProgramRole::Shading,
             helio_mats::FeedbackLayout::default(),
+            false,
         )
+    }
+
+    /// The canvas lit mask of a world layer (`helio_frame_api::canvas`): the
+    /// same culled sprites drawn again into [`helio_frame_api::canvas::LIT_MASK`],
+    /// each writing the class of its row, blended by its coverage as its
+    /// colour is. In the frame only while some sprite is unlit or off light
+    /// layer 0, so the mask is allocated only then. `culling` is what the
+    /// world's node publishes. Give it the layer with
+    /// [`with_layer`](Self::with_layer).
+    pub fn scene_lit_mask(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        material_binding: helio_mats::MaterialBindingConfig,
+        culling: SharedCulling,
+    ) -> Self {
+        let mut pass = Self::scene_pass(
+            device,
+            queue,
+            helio_frame_api::canvas::LIT_MASK_FORMAT,
+            material_binding,
+            helio_mats::ProgramRole::Shading,
+            helio_mats::FeedbackLayout::default(),
+            true,
+        );
+        pass.shared_culling = Some(culling);
+        pass
     }
 
     /// The background and grid under this layer's sprites, over its cleared
@@ -736,7 +779,14 @@ impl SpriteBatchPass {
     pub fn with_layer(mut self, layer: SpriteLayer) -> Self {
         self.rows = layer.rows;
         // One small slice per pass built, for the graph's lifetime.
-        self.rows_list = Box::leak(Box::new([layer.rows]));
+        self.rows_list = if self.lit_mask {
+            Box::leak(Box::new([
+                layer.rows,
+                helio_frame_api::canvas::MASK_USERS.name(),
+            ]))
+        } else {
+            Box::leak(Box::new([layer.rows]))
+        };
         self.follows_view = layer.world;
         self.clear_color = layer.clear.map(|[r, g, b, a]| wgpu::Color {
             r: f64::from(r),
@@ -774,6 +824,7 @@ impl SpriteBatchPass {
             material_binding,
             helio_mats::ProgramRole::Feedback,
             layout,
+            false,
         );
         pass.shared_culling = Some(culling);
         pass
@@ -786,9 +837,11 @@ impl SpriteBatchPass {
         material_binding: helio_mats::MaterialBindingConfig,
         role: helio_mats::ProgramRole,
         feedback_layout: helio_mats::FeedbackLayout,
+        lit_mask: bool,
     ) -> Self {
         let feedback = role == helio_mats::ProgramRole::Feedback;
         let mut pass = Self::new(device, queue, surface_format);
+        pass.lit_mask = lit_mask;
         pass.clear_color = None;
         let mut entries = Vec::new();
         material_binding.append_layout_entries(&mut entries, 0, wgpu::ShaderStages::FRAGMENT);
@@ -814,18 +867,30 @@ impl SpriteBatchPass {
                 "Sprite Scene Shader"
             },
             &source,
-            &[helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET],
+            &[
+                helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET,
+                helio_frame_api::canvas::MASK_WGSL,
+            ],
         );
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Sprite Scene PL"),
             bind_group_layouts: &[Some(&pass.bgl), Some(&textures_bgl)],
             immediate_size: 0,
         });
+        // The mask blends by the fragment's coverage, as the colour does: its
+        // alpha is the coverage, which the colour channels are premultiplied by.
         let color_targets = [Some(wgpu::ColorTargetState {
             format: surface_format,
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         })];
+        let fragment_entry = if lit_mask {
+            "fs_lit_mask"
+        } else if feedback {
+            "fs_feedback"
+        } else {
+            "fs_main"
+        };
         let pipeline = helio_core::shader::create_render_pipeline(
             device,
             wgpu::RenderPipelineDescriptor {
@@ -843,7 +908,7 @@ impl SpriteBatchPass {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(if feedback { "fs_feedback" } else { "fs_main" }),
+                    entry_point: Some(fragment_entry),
                     // The feedback pass draws into no target.
                     targets: if feedback { &[] } else { &color_targets },
                     compilation_options: Default::default(),
@@ -1264,7 +1329,9 @@ impl RenderPass for SpriteBatchPass {
     }
 
     fn name(&self) -> &'static str {
-        if self.is_feedback() {
+        if self.lit_mask {
+            "SpriteBatchLitMask"
+        } else if self.is_feedback() {
             "SpriteBatchFeedback"
         } else {
             "SpriteBatch"
@@ -1274,6 +1341,9 @@ impl RenderPass for SpriteBatchPass {
     /// The scene overlay is a member while some `"sprite_instances"` row is
     /// live; a pass drawing its own sprites always is.
     fn is_member(&mut self, scene: &mut helio_core::SceneContent<'_>) -> bool {
+        if self.lit_mask {
+            return scene.holds_rows(helio_frame_api::canvas::MASK_USERS.name());
+        }
         // A layer that clears the image is a member while empty too: an empty
         // 2D world is still the background.
         self.scene_overlay.is_none() || self.clear_color.is_some() || scene.holds_rows(self.rows)
@@ -1297,6 +1367,31 @@ impl RenderPass for SpriteBatchPass {
                 label: Some("Sprite Batch Feedback Pass"),
                 color_attachments: &[],
                 depth_stencil_attachment: Some(helio_mats::feedback::depth_attachment(depth)),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
+        if self.lit_mask {
+            let mask = resources.read_texture_view(
+                helio_core::ResourceKey::new(helio_frame_api::canvas::LIT_MASK),
+                "SpriteBatchLitMask",
+            )?;
+            let attachments: &'a [Option<wgpu::RenderPassColorAttachment<'a>>] = storage
+                .retain_boxed_slice(Box::new([Some(wgpu::RenderPassColorAttachment {
+                    view: mask,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        // Layer 0, lit: what no sprite covers.
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })]));
+            return Some(wgpu::RenderPassDescriptor {
+                label: Some("Sprite Batch Lit Mask Pass"),
+                color_attachments: attachments,
+                depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
@@ -1334,6 +1429,13 @@ impl RenderPass for SpriteBatchPass {
     fn declare_resources(&self, builder: &mut helio_core::graph::ResourceBuilder) {
         if self.scene_overlay.is_some() {
             builder.read(helio_mats::MATERIAL_TEXTURES);
+        }
+        if self.lit_mask {
+            builder.write_color_raw(
+                helio_frame_api::canvas::LIT_MASK,
+                helio_frame_api::canvas::LIT_MASK_FORMAT,
+                helio_core::graph::ResourceSize::Output,
+            );
         }
     }
 

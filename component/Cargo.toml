@@ -33,6 +33,7 @@ serde_json = { workspace = true }
 bytemuck = { workspace = true, features = ["derive"] }
 wgpu = { workspace = true }
 helio-feature-api = { workspace = true }
+helio-frame-api = { workspace = true }
 helio-scene-join = { workspace = true }
 helio-pass-sprite-batch = { workspace = true }
 
