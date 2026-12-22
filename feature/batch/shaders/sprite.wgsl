@@ -59,7 +59,10 @@ fn vs_main(v: VertexIn, @builtin(instance_index) instance_index: u32) -> VOut {
     // is `(world - centre) * scale`, so the centre is read back from its matrix.
     let cam_scale = vec2<f32>(camera.view_proj[0][0], camera.view_proj[1][1]);
     let cam_centre = -vec2<f32>(camera.view_proj[3][0], camera.view_proj[3][1]) / cam_scale;
-    let world = rotated + inst.position + cam_centre * inst.camera_follow * camera.parallax.x;
+    // `inst.position` and `cam_centre` are relative to the frame's origin
+    // (`parallax.yz`); following is a share of the camera's absolute position.
+    let world = rotated + inst.position
+        + (cam_centre + camera.parallax.yz) * inst.camera_follow * camera.parallax.x;
 
     var out: VOut;
     out.clip_pos = camera.view_proj * vec4<f32>(world, 0.0, 1.0);

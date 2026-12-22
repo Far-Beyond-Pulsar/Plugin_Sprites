@@ -78,6 +78,9 @@ struct CullUniforms {
     /// 1 when sprites follow the camera by their parallax (a game), 0 in the editor.
     parallax: u32,
     scene_mode: u32,
+    /// The frame origin the rows and the view rect are relative to.
+    origin: [f32; 2],
+    _pad: [f32; 2],
 }
 
 /// GPU-side compute pass: culls a growable sprite pool against a view rect
@@ -101,6 +104,9 @@ pub struct SpriteCullPass {
     cull_bind_group: wgpu::BindGroup,
     view_min: [f32; 2],
     view_max: [f32; 2],
+    /// The frame origin `view_min`/`view_max` are relative to (zero unless
+    /// the view follows the frame camera).
+    origin: [f32; 2],
     view_dirty: bool,
     /// The view's centre when the view rect follows the render target
     /// (1 unit = 1 pixel, as `SpriteBatchPass` frames it by default); see
@@ -355,6 +361,7 @@ impl SpriteCullPass {
             parallax: true,
             view_min: [0.0, 0.0],
             view_max: [0.0, 0.0],
+            origin: [0.0, 0.0],
             view_dirty: true,
             follow_target: None,
             target_size: (0, 0),
@@ -537,9 +544,11 @@ impl RenderPass for SpriteCullPass {
             let (center, half) = ctx.camera_data.orthographic_xy_rect();
             let min = [center[0] - half[0], center[1] - half[1]];
             let max = [center[0] + half[0], center[1] + half[1]];
-            if self.view_min != min || self.view_max != max {
+            let origin = [ctx.world_origin.x as f32, ctx.world_origin.y as f32];
+            if self.view_min != min || self.view_max != max || self.origin != origin {
                 self.view_min = min;
                 self.view_max = max;
+                self.origin = origin;
                 self.view_dirty = true;
             }
         }
@@ -577,6 +586,8 @@ impl RenderPass for SpriteCullPass {
                 max_visible: self.max_visible,
                 scene_mode: self.scene_mode,
                 parallax: u32::from(self.parallax),
+                origin: self.origin,
+                _pad: [0.0; 2],
             };
             ctx.write_buffer(&self.cull_uniform_buf, 0, bytemuck::bytes_of(&u));
         }
@@ -651,6 +662,8 @@ impl SpriteCullPass {
                 max_visible: self.max_visible,
                 scene_mode: self.scene_mode,
                 parallax: u32::from(self.parallax),
+                origin: self.origin,
+                _pad: [0.0; 2],
             };
             queue.write_buffer(&self.cull_uniform_buf, 0, bytemuck::bytes_of(&u));
         }
