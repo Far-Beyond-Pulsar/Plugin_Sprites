@@ -130,11 +130,11 @@ pub struct SpriteComponent {
     #[gpu]
     pub _pad_tail_0: u32,
     #[gpu]
-    pub _pad_tail_1: u32,
+    pub canvas_class: u32,
     #[gpu]
     pub _pad_tail_2: u32,
 }
-same_layout!(SpriteComponent, helio_pass_sprite_batch::SpriteRow, helio_pass_sprite_batch::SPRITE_INSTANCES, "sprite_instances"; position_x, position_y, size_x, size_y, rotation, depth, pivot_offset_x, pivot_offset_y, uv_rect, color, atlas_layer, _pad_tail_0, _pad_tail_1, _pad_tail_2);
+same_layout!(SpriteComponent, helio_pass_sprite_batch::SpriteRow, helio_pass_sprite_batch::SPRITE_INSTANCES, "sprite_instances"; position_x, position_y, size_x, size_y, rotation, depth, pivot_offset_x, pivot_offset_y, uv_rect, color, atlas_layer, _pad_tail_0, canvas_class, _pad_tail_2);
 
 impl From<helio_pass_sprite_batch::SpriteInstance> for SpriteComponent {
     fn from(value: helio_pass_sprite_batch::SpriteInstance) -> Self {

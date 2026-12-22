@@ -2,7 +2,7 @@
 //! its level editor entries.
 
 use sprites_editor::{level_editor, level2d};
-use ui_level_editor::extend::{CreateEntry, LevelKindRegistration};
+use ui_level_editor::extend::{CreateEntry, LevelComponentSection, LevelKindRegistration};
 
 /// Everything the sprites plugin registers for the editor.
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
@@ -22,6 +22,8 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         camera_modes: level2d::camera_modes,
         default_objects: level2d::default_objects,
         render_pipeline: level2d::render_pipeline,
+        level_components: &[sprites_component::WORLD2D_CLASS_NAME],
+        build_panels: sprites_editor::layers_panel::build_panels,
     });
 
     // The hierarchy's quick-add: a default sprite at the centre of the view.
@@ -46,5 +48,21 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         offered: None,
         order: 501,
         create: level_editor::create_default_sprite2d,
+    });
+
+    // World Settings' 2D World section (2D levels only): the level's
+    // background colour and grid, or a button that adds them.
+    p.add(LevelComponentSection {
+        origin: p.origin(),
+        title: "2D World",
+        sidebar_title: "2D World",
+        sidebar_missing: "Missing · default background",
+        order: 100,
+        class_name: sprites_component::WORLD2D_CLASS_NAME,
+        find: sprites_component::level_world2d,
+        missing_note: "This level draws the default background and grid.",
+        create_label: "Set Background and Grid",
+        create: level_editor::create_world2d,
+        describe: level_editor::describe_world2d,
     });
 }

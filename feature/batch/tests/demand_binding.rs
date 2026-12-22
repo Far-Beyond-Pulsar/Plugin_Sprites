@@ -17,8 +17,13 @@ fn tiers() -> [MaterialBindingConfig; 2] {
 }
 
 fn validate(name: &str, source: &str) -> naga::Module {
-    let resolved =
-        helio_core::shader::resolve_with(source, &[helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET]);
+    let resolved = helio_core::shader::resolve_with(
+        source,
+        &[
+            helio_pass_sprite_cull::SPRITE_INSTANCE_SNIPPET,
+            helio_frame_api::canvas::MASK_WGSL,
+        ],
+    );
     let module = naga::front::wgsl::parse_str(&resolved)
         .unwrap_or_else(|error| panic!("{name}: {}", error.emit_to_string(&resolved)));
     naga::valid::Validator::new(
@@ -70,6 +75,8 @@ fn both_programs_validate_in_both_tiers() {
             let feedback = fragments.iter().find(|entry| entry.name == "fs_feedback");
             let feedback = feedback.expect("fs_feedback");
             assert!(feedback.function.result.is_none(), "the feedback entry writes nothing");
+            // The lit-mask entry is in both programs too.
+            assert!(fragments.iter().any(|entry| entry.name == "fs_lit_mask"));
             let main = fragments.iter().find(|entry| entry.name == "fs_main");
             assert!(main.expect("fs_main").function.result.is_some());
         }

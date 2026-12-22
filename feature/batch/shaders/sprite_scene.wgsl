@@ -2,6 +2,7 @@ enable wgpu_binding_array;
 //!use sprite_instance
 //!use texture_demand
 //!use scene_texture_table
+//!use canvas_mask
 
 // ── Sprite Batch: scene overlay ─────────────────────────────────────────────
 //
@@ -40,6 +41,8 @@ struct VOut {
     @location(0) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
     @location(2) @interpolate(flat) texture: u32,
+    // The lit-mask class word (`fs_lit_mask` alone reads it).
+    @location(3) @interpolate(flat) canvas_class: u32,
 }
 
 @vertex
@@ -62,6 +65,7 @@ fn vs_main(v: VertexIn, @builtin(instance_index) instance_index: u32) -> VOut {
     out.uv = mix(inst.uv_rect.xy, inst.uv_rect.zw, v.quad_uv);
     out.color = inst.color;
     out.texture = inst.atlas_layer;
+    out.canvas_class = inst.canvas_class;
     return out;
 }
 
@@ -80,6 +84,21 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         discard;
     }
     return c;
+}
+
+// The canvas lit mask pass's fragment (`SpriteBatchPass::scene_lit_mask`): the
+// sprite's class where `fs_main` draws it, with the same coverage, so a blended
+// edge is lit in proportion (`canvas_mask.wgsl`).
+@fragment
+fn fs_lit_mask(in: VOut) -> @location(0) vec4<f32> {
+    var coverage = in.color.a;
+    if in.texture != NO_TEXTURE {
+        coverage *= sample_sprite_texture(in.texture, in.uv).a;
+    }
+    if coverage < 0.001 {
+        discard;
+    }
+    return canvas_mask_fragment(in.canvas_class, coverage);
 }
 
 // The feedback pass's fragment (`SpriteBatchPass::scene_feedback`): the sprite is

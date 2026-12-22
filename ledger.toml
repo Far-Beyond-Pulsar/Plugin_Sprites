@@ -29,6 +29,17 @@ target_contract = ".agents/2D_PLAN.md"
 test = "none: no named test covers this row yet (#2312)"
 status = "unverified"
 
+[[class]]
+name = "World2DComponent"
+category = "Rendering"
+world_registered = true
+own_gpu_columns = true
+owner = "sprites_component::world2d"
+disposition = "keep: a 2D level's background colour and grid switch. Its derived World2DSourceRow is packed by the sprite join into the one settings row the 2D world's grid pass reads (Plugin_Sprites#12)."
+target_contract = ".agents/2D_PLAN.md"
+test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
+status = "verified"
+
 # ── GPU-bearing schemas ─────────────────────────────────────────
 
 [[schema]]
@@ -87,6 +98,34 @@ target_contract = "Phase 4; 03-gpu-reflection-and-rendering.md"
 test = "plugins/installed/tests/render_acceptance.rs (sprites_draw_in_2d_over_the_3d_scene); plugins/vendor/sprites/tests/scene_rows.rs (sprites_are_placed_in_2d_by_their_owner)"
 status = "verified"
 
+[[schema]]
+type = "World2DComponent"
+path = "sprites_component::world2d::World2DComponent"
+buffers = []
+clears_on_remove = true
+releases_var_len = false
+registered = false
+writer = "sprites_component::world2d::world2d_dispatch writes World2DSourceRow; world2d_clear zeroes the derived row"
+owner = "sprites_component::world2d"
+disposition = "keep: manual GPU mirror and clear registrations dispatch to World2DSourceRow, which owns the GPU columns"
+target_contract = ".agents/2D_PLAN.md"
+test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
+status = "verified"
+
+[[schema]]
+type = "World2DSourceRow"
+path = "sprites_component::world2d::World2DSourceRow"
+buffers = ["world2d_sources"]
+clears_on_remove = true
+releases_var_len = false
+registered = true
+writer = "sprites_component::world2d::world2d_dispatch writes the derived row; the component removal callback clears it"
+owner = "sprites_component::world2d"
+disposition = "keep: the input of the 2D settings row (world2d_sources)"
+target_contract = ".agents/2D_PLAN.md"
+test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
+status = "verified"
+
 # ── GPU buffer keys ─────────────────────────────────────────────
 
 [[buffer]]
@@ -114,7 +153,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-batch"
 in_default_graph = false
-reads = ["object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances"]
+reads = ["canvas_mask_users", "object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "world2d_rows"]
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -174,6 +213,26 @@ disposition = "keep: Sprite2D's source rows, the join input of sprite2d_instance
 target_contract = ".agents/2D_PLAN.md"
 test = "none: no named test covers the 2D rows yet (#2312)"
 status = "unverified"
+
+[[buffer]]
+key = "world2d_rows"
+producers = []
+consumers = ["helio-pass-sprite-batch"]
+owner = "sprites_component"
+disposition = "keep: the level's one 2D settings row, packed by the sprite join (execution output)"
+target_contract = ".agents/2D_PLAN.md"
+test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
+status = "verified"
+
+[[buffer]]
+key = "world2d_sources"
+producers = ["World2DSourceRow"]
+consumers = ["sprites_component"]
+owner = "sprites_component"
+disposition = "keep: World2DComponent's source rows, the join input of world2d_rows"
+target_contract = ".agents/2D_PLAN.md"
+test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
+status = "verified"
 
 [[site]]
 pattern = "asset-binding"

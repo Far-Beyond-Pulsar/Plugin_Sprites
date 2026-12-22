@@ -26,6 +26,8 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
             systems: &[sprites_component::animate::ANIMATE],
             ..ClassSpec::default()
         });
+    p.components()
+        .class::<sprites_component::World2DComponent>(ClassSpec::default());
 
     // What a new component's texture choice starts as: the project's.
     p.add(pulsar_settings::project::ProjectSettingsRegistration {

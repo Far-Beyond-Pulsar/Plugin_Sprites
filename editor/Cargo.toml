@@ -9,6 +9,10 @@ name = "sprites_editor"
 
 [dependencies]
 sprites_component = { workspace = true }
+pulsar_scene_model = { workspace = true }
+pulsar_scenedb = { workspace = true }
+gpui-ce = { workspace = true }
+parking_lot = { workspace = true }
 # The level editor UI the root registers through its extension points
 # (`ui_level_editor::extend`).
 ui_level_editor = { workspace = true }

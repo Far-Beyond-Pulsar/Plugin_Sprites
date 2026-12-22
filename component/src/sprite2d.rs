@@ -34,6 +34,7 @@ pub const ORDERS_PER_LAYER: i32 = 1024;
 #[category("Sprite 2D", category_color = "#A78BFA")]
 #[category("Sort", category_color = "#C4B5FD")]
 #[category("Sheet", category_color = "#DDD6FE")]
+#[category("Lighting", category_color = "#F4C542")]
 #[serde(default)]
 pub struct Sprite2DComponent {
     #[property(category = "Sprite 2D")]
@@ -73,6 +74,16 @@ pub struct Sprite2DComponent {
     /// Draw order inside the layer: higher draws over lower.
     #[property(min = -512, max = 511, category = "Sort")]
     pub order_in_layer: i32,
+    /// Draw at full brightness: the 2D lights and their ambient leave the
+    /// sprite as it is. Where its edge blends over another sprite, the share
+    /// of the pixel it covers is unlit.
+    #[property(category = "Lighting")]
+    pub unlit: bool,
+    /// Which of the light layers (0, 1 or 2) the sprite is on: a light lights
+    /// it only if it lights that layer. Apart from `sorting_layer`, which
+    /// orders drawing. Every occluder still shadows every layer.
+    #[property(min = 0, max = 2, category = "Lighting")]
+    pub light_layer: i32,
     /// How far the sprite moves with the camera, as a share of the world:
     /// `1` is an ordinary sprite, `0` stays fixed on the screen (a sky), and
     /// between them a layer slides less than what is in front of it (a distant
@@ -119,6 +130,8 @@ impl Default for Sprite2DComponent {
             sorting_layer: 0,
             order_in_layer: 0,
             parallax: 1.0,
+            unlit: false,
+            light_layer: 0,
             atlas_columns: 1,
             atlas_rows: 1,
             atlas_frame: 0,
@@ -178,8 +191,15 @@ impl Sprite2DComponent {
             .with_uv_rect([u0, v0, u1, v1])
             .with_color(self.tint)
             .with_camera_follow(1.0 - self.parallax)
-            .with_atlas_layer(texture_slot),
+            .with_atlas_layer(texture_slot)
+            .with_canvas_class(self.canvas_class()),
         )
+    }
+
+    /// How the 2D lighting treats the sprite
+    /// ([`helio_frame_api::canvas::class_word`]).
+    pub fn canvas_class(&self) -> u32 {
+        helio_frame_api::canvas::class_word(self.unlit, self.light_layer.max(0) as u32)
     }
 
     /// Where the quad's centre lies from the owner's origin, before the
@@ -369,6 +389,40 @@ mod tests {
         assert!(at(1, -512) > at(0, 511), "a higher layer is over every order of a lower one");
         assert!(at(0, 1) > at(0, 0));
         assert!(at(-1, 511) < at(0, -512));
+    }
+
+    /// The class word is the one the mask join and shaders read, and the
+    /// default sprite's is zero (no mask is allocated for it).
+    #[test]
+    fn the_row_carries_the_lighting_class() {
+        let default = Sprite2DComponent::default().to_row(0);
+        assert_eq!(default.canvas_class, 0);
+        let at = |unlit, light_layer| {
+            Sprite2DComponent {
+                unlit,
+                light_layer,
+                ..Default::default()
+            }
+            .to_row(0)
+            .canvas_class
+        };
+        assert_eq!(at(true, 0), 1);
+        assert_eq!(at(true, 2), 1, "unlit whatever the layer");
+        assert_eq!(at(false, 1), 2);
+        assert_eq!(at(false, 2), 4);
+        assert_eq!(at(false, 40), 4);
+        assert_eq!(at(false, -3), 0);
+        let row = Sprite2DComponent {
+            unlit: true,
+            ..Default::default()
+        }
+        .to_row(0);
+        let words: &[u32; 20] = bytemuck::cast_ref(&row);
+        assert_eq!(
+            words[helio_pass_sprite_batch::scene_rows::SPRITE_CLASS_WORD as usize],
+            1,
+            "where the mask-users table reads it"
+        );
     }
 
     #[test]
