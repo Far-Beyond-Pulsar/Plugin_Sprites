@@ -206,7 +206,10 @@ fn the_graph_builds_the_nodes_and_enabled_off_bypasses_them() {
         );
     }
     assert_eq!(
-        after.iter().filter(|(t, _)| t.contains("SpriteBatchPass")).count(),
+        after
+            .iter()
+            .filter(|(t, _)| t.contains("SpriteBatchPass"))
+            .count(),
         1,
         "one batcher without the feedback node: {after:?}"
     );
@@ -304,13 +307,20 @@ fn the_2d_world_is_in_the_2d_pipeline_and_in_no_3d_one() {
     let _serial = serial();
     let registry = registry();
     let ids = |preset: helio_presets::Preset| -> Vec<String> {
-        preset.nodes(&registry).into_iter().map(|node| node.id).collect()
+        preset
+            .nodes(&registry)
+            .into_iter()
+            .map(|node| node.id)
+            .collect()
     };
     let world = ids(helio_presets::Preset::Canvas2D);
     assert!(world.iter().any(|id| id == "sprite2d_world"), "{world:?}");
     for preset in helio_presets::Preset::ALL {
         let nodes = ids(preset);
-        assert!(!nodes.iter().any(|id| id == "sprite2d_world"), "{preset:?}: {nodes:?}");
+        assert!(
+            !nodes.iter().any(|id| id == "sprite2d_world"),
+            "{preset:?}: {nodes:?}"
+        );
     }
     // The 2D frame carries the overlay too (a 2D HUD draws at the display slot).
     assert!(world.iter().any(|id| id == "sprite_overlay"), "{world:?}");
@@ -318,4 +328,32 @@ fn the_2d_world_is_in_the_2d_pipeline_and_in_no_3d_one() {
     for lit in ["post_process", "unlit", "gbuffer_clear", "background"] {
         assert!(!world.iter().any(|id| id == lit), "{lit} in {world:?}");
     }
+}
+
+/// The 2D preset runs no `Slot::Feedback`, so the sprites' texture feedback is
+/// in its canvas slot: without it 2D sprite textures are never demand-streamed
+/// (Plugin_Sprites#13). No 3D preset runs those nodes; a 3D frame's overlay
+/// feedback is the `Slot::Feedback` one.
+#[test]
+fn the_2d_pipeline_notes_sprite_texture_demand() {
+    let _serial = serial();
+    let registry = registry();
+    let ids = |preset: helio_presets::Preset| -> Vec<String> {
+        preset
+            .nodes(&registry)
+            .into_iter()
+            .map(|node| node.id)
+            .collect()
+    };
+    let canvas = ids(helio_presets::Preset::Canvas2D);
+    for node in ["sprite2d_feedback", "sprite2d_overlay_feedback"] {
+        assert!(canvas.iter().any(|id| id == node), "{node}: {canvas:?}");
+        for preset in helio_presets::Preset::ALL {
+            let nodes = ids(preset);
+            assert!(!nodes.iter().any(|id| id == node), "{preset:?}: {nodes:?}");
+        }
+    }
+    // The world is drawn (and culled) before its feedback reads the culling.
+    let at = |node: &str| canvas.iter().position(|id| id == node).unwrap();
+    assert!(at("sprite2d_world") < at("sprite2d_feedback"), "{canvas:?}");
 }

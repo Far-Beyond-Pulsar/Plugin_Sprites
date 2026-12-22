@@ -16,6 +16,11 @@ pub const MAX_VISIBLE_SPRITES: u32 = 16_384;
 /// grid pass).
 pub const WORLD_BACKGROUND: [f32; 4] = [0.0075, 0.0090, 0.0120, 1.0];
 
+/// The 2D world culler's outputs, for its feedback node. Apart from the
+/// overlay's ([`SharedCulling`]): a 2D frame has both.
+#[derive(Clone, Default)]
+struct WorldCulling(SharedCulling);
+
 /// The scene's 2D sprites ([`crate`]): culled and sorted by their Z index on
 /// the GPU, then drawn by their own orthographic camera (1 unit = 1 output
 /// pixel, origin at the centre), so the 3D camera does not move them.
@@ -128,6 +133,12 @@ impl Feature for SpriteFeature {
                     .follow_frame_view();
                     let mut batch = batch;
                     batch.use_gpu_culling(cull.draw_order_buf.clone(), cull.indirect_buf.clone());
+                    // What the 2D world's feedback node draws.
+                    build
+                        .env
+                        .shared(WorldCulling::default)
+                        .0
+                        .publish(cull.draw_order_buf.clone(), cull.indirect_buf.clone());
                     build.graph.add_pass(Box::new(cull));
                     build.graph.add_pass(Box::new(batch));
                     Ok(())
@@ -135,6 +146,46 @@ impl Feature for SpriteFeature {
             )
             .with_marker_after()
             .in_slot(Slot::Canvas, 0),
+        );
+        // The 2D frame runs no `Slot::Feedback`, so its texture feedback is in
+        // the canvas slot, after the world it reads the culling of.
+        registrar.node(
+            pass_node(
+                "sprite2d_feedback",
+                "Feedback: 2D World Textures",
+                "Passes: Feedback",
+                "The 2D world's sprites again at a fraction of the resolution, noting which images they read (texture streaming's demand), at full detail while they are on screen. Draws no pixels.",
+                |build| {
+                    let layout = build
+                        .env
+                        .setting::<helio_mats::FeedbackLayout>()
+                        .copied()
+                        .unwrap_or_default();
+                    if !layout.enabled {
+                        return Ok(());
+                    }
+                    let device = build.env.device;
+                    let queue = build.env.queue;
+                    let frame = build.env.frame;
+                    let culling = build.env.shared(WorldCulling::default).0.clone();
+                    let batch = SpriteBatchPass::scene_feedback(
+                        device,
+                        queue,
+                        frame.surface_format,
+                        helio_mats::MaterialBindingConfig::for_device(device),
+                        culling,
+                        layout,
+                    )
+                    .with_layer(SpriteLayer {
+                        rows: crate::SPRITE2D_ROWS,
+                        world: true,
+                        clear: None,
+                    });
+                    build.graph.add_pass(Box::new(batch));
+                    Ok(())
+                },
+            )
+            .in_slot(Slot::Canvas, 1),
         );
         // The 2D world's sprites in the editor's selection mask, so the outline
         // finds a selected sprite's edge. Editor only; a preset without the
@@ -165,35 +216,49 @@ impl Feature for SpriteFeature {
                 "Feedback: Sprite Textures",
                 "Passes: Feedback",
                 "The sprites again at a fraction of the resolution, noting which images they read (texture streaming's demand), at full detail while they are on screen. Draws no pixels; draws what the overlay culled the frame before.",
-                |build| {
-                    let layout = build
-                        .env
-                        .setting::<helio_mats::FeedbackLayout>()
-                        .copied()
-                        .unwrap_or_default();
-                    // Off: no kind registers a feedback pass (`helio_mats::FeedbackLayout`).
-                    if !layout.enabled {
-                        return Ok(());
-                    }
-                    let device = build.env.device;
-                    let queue = build.env.queue;
-                    let frame = build.env.frame;
-                    let culling = build.env.shared(SharedCulling::default).clone();
-                    let half = [frame.width as f32 * 0.5, frame.height as f32 * 0.5];
-                    let mut batch = SpriteBatchPass::scene_feedback(
-                        device,
-                        queue,
-                        frame.surface_format,
-                        helio_mats::MaterialBindingConfig::for_device(device),
-                        culling,
-                        layout,
-                    );
-                    batch.set_camera([0.0, 0.0], Some(half));
-                    build.graph.add_pass(Box::new(batch));
-                    Ok(())
-                },
+                overlay_feedback,
             )
             .in_slot(Slot::Feedback, 50),
         );
+        // The overlay's sprites over a 2D world (its HUD), for the same reason.
+        registrar.node(
+            pass_node(
+                "sprite2d_overlay_feedback",
+                "Feedback: 2D Overlay Sprite Textures",
+                "Passes: Feedback",
+                "In a 2D world: the overlay's sprites, noting which images they read (texture streaming's demand). Draws no pixels.",
+                overlay_feedback,
+            )
+            .in_slot(Slot::Canvas, 2),
+        );
     }
+}
+
+/// Builds the overlay's texture feedback pass.
+fn overlay_feedback(build: &mut helio_feature_api::NodeBuild<'_, '_>) -> Result<(), String> {
+    let layout = build
+        .env
+        .setting::<helio_mats::FeedbackLayout>()
+        .copied()
+        .unwrap_or_default();
+    // Off: no kind registers a feedback pass (`helio_mats::FeedbackLayout`).
+    if !layout.enabled {
+        return Ok(());
+    }
+    let device = build.env.device;
+    let queue = build.env.queue;
+    let frame = build.env.frame;
+    let culling = build.env.shared(SharedCulling::default).clone();
+    let half = [frame.width as f32 * 0.5, frame.height as f32 * 0.5];
+    let mut batch = SpriteBatchPass::scene_feedback(
+        device,
+        queue,
+        frame.surface_format,
+        helio_mats::MaterialBindingConfig::for_device(device),
+        culling,
+        layout,
+    );
+    batch.set_camera([0.0, 0.0], Some(half));
+    build.graph.add_pass(Box::new(batch));
+    Ok(())
 }
