@@ -243,3 +243,13 @@ disposition = "keep: Sprite2D's own asset binding (the 2D source rows, #2312)"
 target_contract = ".agents/2D_PLAN.md"
 test = "none: no named test covers the 2D rows yet (#2312)"
 status = "unverified"
+
+[[site]]
+pattern = "property-edit"
+file = "plugins/vendor/sprites/editor/src/layers.rs"
+count = 1
+owner = "sprites editor (layers command)"
+disposition = "keep: the layers panel's undoable sorting-layer edit, through the editor's property write"
+target_contract = ".agents/2D_PLAN.md"
+test = "none: no test names this row"
+status = "unverified"
