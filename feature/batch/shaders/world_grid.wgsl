@@ -9,6 +9,11 @@
 struct Grid {
     centre: vec2<f32>,
     half: vec2<f32>,
+    // The editor's translation snap step (0: none, as in a game).
+    snap_step: f32,
+    // 0 while the editor's grid toggle is off.
+    shown: u32,
+    pad: vec2<u32>,
 }
 
 // The level's 2D settings, the join's one packed row (`World2DRow`; all zero:
@@ -39,10 +44,10 @@ fn vs_main(@builtin(vertex_index) i: u32) -> VsOut {
     out.clip = vec4<f32>(ndc, 0.0, 1.0);
     out.world = grid.centre + ndc * grid.half;
     out.background = vec4<f32>(0.0);
-    out.show_grid = 1u;
+    out.show_grid = grid.shown;
     if level.flags.x != 0u {
         out.background = vec4<f32>(level.background.rgb, 1.0);
-        out.show_grid = level.flags.y;
+        out.show_grid = grid.shown & level.flags.y;
     }
     return out;
 }
@@ -70,6 +75,15 @@ fn grid_lines(world: vec2<f32>, per_pixel: vec2<f32>) -> vec4<f32> {
     let major_colour = vec3<f32>(0.038, 0.048, 0.072);
     var colour = minor_colour;
     var alpha = minor * 0.9;
+    // The snap step's lines, drawn once they are eight pixels or more apart.
+    let step_pixels = grid.snap_step / max(per_pixel.x, per_pixel.y);
+    if (step_pixels >= 8.0) {
+        let snap = lines(world, grid.snap_step, per_pixel) * 0.9;
+        if (snap > alpha) {
+            colour = vec3<f32>(0.030, 0.052, 0.085);
+            alpha = snap;
+        }
+    }
     if (major > alpha) {
         colour = major_colour;
         alpha = major;

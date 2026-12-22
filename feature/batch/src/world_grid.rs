@@ -12,6 +12,11 @@ use helio_core::BufferKey;
 struct GridUniform {
     centre: [f32; 2],
     half: [f32; 2],
+    /// The editor's snap step, 0 for none.
+    snap_step: f32,
+    /// 0 while the editor's grid is off.
+    shown: u32,
+    _pad: [u32; 2],
 }
 
 /// A fullscreen background and grid over the world rectangle a layer shows.
@@ -24,7 +29,7 @@ pub struct WorldGrid {
     no_settings: wgpu::Buffer,
     /// The scene's settings rows and their epoch.
     settings: Option<(u64, wgpu::Buffer)>,
-    shown: Option<GridUniform>,
+    written: Option<GridUniform>,
 }
 
 impl WorldGrid {
@@ -112,7 +117,7 @@ impl WorldGrid {
             buffer,
             no_settings,
             settings: None,
-            shown: None,
+            written: None,
         }
     }
 
@@ -124,10 +129,17 @@ impl WorldGrid {
         centre: [f32; 2],
         half: [f32; 2],
     ) {
-        let now = GridUniform { centre, half };
-        if self.shown.map(|s| (s.centre, s.half)) != Some((centre, half)) {
+        let guides = ctx.registry.get(helio_core::resource_keys::editor_guides());
+        let now = GridUniform {
+            centre,
+            half,
+            snap_step: guides.map_or(0.0, |g| g.grid_step),
+            shown: u32::from(guides.is_none_or(|g| g.grid)),
+            _pad: [0; 2],
+        };
+        if self.written.as_ref().map(bytemuck::bytes_of) != Some(bytemuck::bytes_of(&now)) {
             ctx.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&now));
-            self.shown = Some(now);
+            self.written = Some(now);
         }
         let published = ctx.scene_buffers.get(BufferKey::of(crate::WORLD2D_ROWS));
         if self.settings.as_ref().map(|(epoch, _)| *epoch) != published.map(|h| h.epoch) {

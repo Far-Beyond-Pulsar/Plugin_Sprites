@@ -23,6 +23,7 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         default_objects: level2d::default_objects,
         render_pipeline: level2d::render_pipeline,
         level_components: &[sprites_component::WORLD2D_CLASS_NAME],
+        build_panels: sprites_editor::layers_panel::build_panels,
     });
 
     // The hierarchy's quick-add: a default sprite at the centre of the view.
