@@ -16,6 +16,9 @@ struct CullUniforms {
     max_visible: u32,
     parallax: u32,
     scene_mode: u32,
+    // The frame origin the rows and the view rect are relative to.
+    origin: vec2<f32>,
+    pad: vec2<f32>,
 }
 
 @group(0) @binding(0) var<uniform> uniforms: CullUniforms;
@@ -58,7 +61,8 @@ fn cs_cull(@builtin(global_invocation_id) gid: vec3<u32>) {
     // bounding radius (half the quad's diagonal — conservative at any
     // rotation).
     // The place a following sprite is drawn at (see the batch's vertex shader).
-    let place = inst.position + 0.5 * (uniforms.view_min + uniforms.view_max) * inst.camera_follow * f32(uniforms.parallax);
+    let centre = 0.5 * (uniforms.view_min + uniforms.view_max) + uniforms.origin;
+    let place = inst.position + centre * inst.camera_follow * f32(uniforms.parallax);
     let clamped = clamp(place, uniforms.view_min, uniforms.view_max);
     let d = place - clamped;
     let radius = 0.5 * length(inst.size);

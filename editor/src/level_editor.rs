@@ -64,6 +64,11 @@ pub fn create_sprite2d(
 pub const QUICK_ADD_2D: (fn() -> ui::IconName, &str) =
     (|| ui::IconName::Image, "Add 2D World Sprite");
 
+/// The Add menu's label of a 2D world sprite.
+pub fn sprite2d_menu_label() -> String {
+    rust_i18n::t!("Sprites.Menu.World2DSprite").to_string()
+}
+
 /// What the 2D quick-add does: a default sprite at the origin of the world.
 pub fn create_default_sprite2d(state: &mut LevelEditorState) -> CommandResult {
     create_sprite2d(state, [0.0, 0.0], Sprite2DComponent::default())
@@ -98,8 +103,8 @@ pub fn create_world2d(state: &mut LevelEditorState) -> CommandResult {
 /// or not.
 pub fn describe_world2d(object: &str, enabled: bool) -> String {
     if enabled {
-        format!("The background and grid are {object}'s World2DComponent.")
+        rust_i18n::t!("Sprites.World2D.Settings", object = object).to_string()
     } else {
-        format!("{object}'s World2DComponent is disabled, so the defaults are drawn.")
+        rust_i18n::t!("Sprites.World2D.Disabled", object = object).to_string()
     }
 }

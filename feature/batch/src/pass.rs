@@ -340,6 +340,9 @@ pub struct SpriteBatchPass {
     /// Whether the camera is the frame's view, read each frame
     /// ([`SpriteLayer::world`]), instead of the fixed overlay framing.
     follows_view: bool,
+    /// The frame origin the camera and the rows of a followed view are
+    /// relative to (zero for the fixed overlay framing).
+    frame_origin: [f32; 2],
     /// Set by [`SpriteBatchPass::scene_overlay`] and
     /// [`SpriteBatchPass::scene_feedback`].
     scene_overlay: Option<SceneOverlay>,
@@ -658,6 +661,7 @@ impl SpriteBatchPass {
             rows: SPRITE_ROWS,
             rows_list: &[SPRITE_ROWS],
             follows_view: false,
+            frame_origin: [0.0, 0.0],
             scene_overlay: None,
             shared_culling: None,
             lit_mask: false,
@@ -1373,6 +1377,11 @@ impl RenderPass for SpriteBatchPass {
         })
     }
 
+    /// A layer that clears the image (the 2D world) is what produces it.
+    fn writes_target(&self) -> bool {
+        self.clear_color.is_some() && self.follows_view && !self.lit_mask && !self.is_feedback()
+    }
+
     fn declare_resources(&self, builder: &mut helio_core::graph::ResourceBuilder) {
         if self.scene_overlay.is_some() {
             builder.read(helio_mats::MATERIAL_TEXTURES);
@@ -1395,7 +1404,12 @@ impl RenderPass for SpriteBatchPass {
 
         if self.follows_view {
             let (center, half) = ctx.camera_data.orthographic_xy_rect();
-            if self.camera_center != center || self.camera_half_extent != Some(half) {
+            let origin = [ctx.world_origin.x as f32, ctx.world_origin.y as f32];
+            if self.camera_center != center
+                || self.camera_half_extent != Some(half)
+                || self.frame_origin != origin
+            {
+                self.frame_origin = origin;
                 self.camera_center = center;
                 self.camera_half_extent = Some(half);
                 self.camera_dirty = true;
@@ -1403,7 +1417,11 @@ impl RenderPass for SpriteBatchPass {
         }
         if let (Some(grid), true) = (self.grid.as_mut(), self.follows_view) {
             if let Some(half) = self.camera_half_extent {
-                grid.prepare(ctx, self.camera_center, half);
+                // The grid's lines and axes are the world's, not the
+                // frame's: its rectangle is absolute.
+                let [x, y] = self.camera_center;
+                let [ox, oy] = self.frame_origin;
+                grid.prepare(ctx, [x + ox, y + oy], half);
             }
         }
         if self.camera_dirty {
