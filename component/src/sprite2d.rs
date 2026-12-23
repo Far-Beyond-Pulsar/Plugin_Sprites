@@ -214,4 +214,3 @@ pub fn seed_new_sprite2d(value: &mut dyn std::any::Any) {
         component.texture_max_size = options.max_size as i32;
     }
 }
-

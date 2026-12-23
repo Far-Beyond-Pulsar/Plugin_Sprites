@@ -48,19 +48,19 @@ pub mod feature;
 #[cfg(feature = "gpu")]
 pub mod scene_rows;
 #[cfg(feature = "gpu")]
-pub mod settings;
-#[cfg(feature = "gpu")]
 mod selection;
+#[cfg(feature = "gpu")]
+pub mod settings;
 #[cfg(feature = "gpu")]
 mod world_grid;
 #[cfg(feature = "gpu")]
-pub use selection::SpriteSelectionMaskPass;
+pub use feature::SpriteFeature;
 #[cfg(feature = "gpu")]
-pub use world_grid::WorldGrid;
+pub use selection::SpriteSelectionMaskPass;
 #[cfg(feature = "gpu")]
 pub use settings::{SpriteSettings, SPRITES};
 #[cfg(feature = "gpu")]
-pub use feature::SpriteFeature;
+pub use world_grid::WorldGrid;
 #[cfg(feature = "gpu")]
 mod pass;
 

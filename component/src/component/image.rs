@@ -2,7 +2,6 @@
 
 use super::*;
 
-
 impl SpriteComponent {
     /// The sprite passes' row for an owner at the 2D origin, with the image
     /// at `texture_slot` (`u32::MAX`: none): its size, the `z_index` as its
