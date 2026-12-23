@@ -1,0 +1,15 @@
+# sprites plugin, editor UI - en
+
+Sprites.Menu.World2DSprite: "2D World Sprite"
+Sprites.Layers.Title: "Layers"
+Sprites.Layers.Row: "Layer %{number} (%{count})"
+Sprites.Layers.ToggleVisible: "Show or hide the layer"
+Sprites.Layers.ToggleLocked: "Lock or unlock the layer"
+Sprites.Layers.Forward: "Draw further in front"
+Sprites.Layers.Back: "Draw further back"
+Sprites.Layers.Assign: "Move the selected sprites to this layer"
+Sprites.Layers.NewFromSelection: "New layer from selection"
+Sprites.Layers.Empty: "No 2D world sprites in this level."
+Sprites.Layers.Edit: "Edit Layers"
+Sprites.World2D.Settings: "The background and grid are %{object}'s World2DComponent."
+Sprites.World2D.Disabled: "%{object}'s World2DComponent is disabled, so the defaults are drawn."

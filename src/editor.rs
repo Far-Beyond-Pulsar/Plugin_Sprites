@@ -42,7 +42,7 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
     p.add(CreateEntry {
         origin: p.origin(),
         id: "sprite2d",
-        menu_label: Some(|| "2D World Sprite".to_string()),
+        menu_label: Some(level_editor::sprite2d_menu_label),
         environment_label: None,
         quick_add: Some(level_editor::QUICK_ADD_2D),
         offered: None,
