@@ -49,7 +49,7 @@ buffers = []
 clears_on_remove = true
 releases_var_len = false
 registered = false
-writer = "sprites_component::sprite2d::sprite2d_dispatch writes Sprite2DSourceRow; sprite2d_clear zeroes the derived row"
+writer = "sprites_component::sprite2d::rows::sprite2d_dispatch writes Sprite2DSourceRow; sprite2d_clear zeroes the derived row"
 owner = "sprites_component::sprite2d"
 disposition = "keep: manual GPU mirror and clear registrations dispatch to Sprite2DSourceRow, which owns the GPU columns"
 target_contract = ".agents/2D_PLAN.md"
@@ -58,12 +58,12 @@ status = "unverified"
 
 [[schema]]
 type = "Sprite2DSourceRow"
-path = "sprites_component::sprite2d::Sprite2DSourceRow"
+path = "sprites_component::sprite2d::rows::Sprite2DSourceRow"
 buffers = ["sprite2d_sources"]
 clears_on_remove = true
 releases_var_len = false
 registered = true
-writer = "sprites_component::sprite2d::sprite2d_dispatch writes the derived row; the component removal callback clears it"
+writer = "sprites_component::sprite2d::rows::sprite2d_dispatch writes the derived row; the component removal callback clears it"
 owner = "sprites_component::sprite2d"
 disposition = "keep: the fixed-size input to the Canvas sprite join (sprite2d_sources)"
 target_contract = ".agents/2D_PLAN.md"
@@ -72,7 +72,7 @@ status = "unverified"
 
 [[schema]]
 type = "SpriteSourceRow"
-path = "sprites_component::SpriteSourceRow"
+path = "sprites_component::rows::SpriteSourceRow"
 buffers = ["sprite_sources"]
 clears_on_remove = true
 releases_var_len = false
@@ -105,7 +105,7 @@ buffers = []
 clears_on_remove = true
 releases_var_len = false
 registered = false
-writer = "sprites_component::world2d::world2d_dispatch writes World2DSourceRow; world2d_clear zeroes the derived row"
+writer = "sprites_component::world2d::rows::world2d_dispatch writes World2DSourceRow; world2d_clear zeroes the derived row"
 owner = "sprites_component::world2d"
 disposition = "keep: manual GPU mirror and clear registrations dispatch to World2DSourceRow, which owns the GPU columns"
 target_contract = ".agents/2D_PLAN.md"
@@ -114,12 +114,12 @@ status = "verified"
 
 [[schema]]
 type = "World2DSourceRow"
-path = "sprites_component::world2d::World2DSourceRow"
+path = "sprites_component::world2d::rows::World2DSourceRow"
 buffers = ["world2d_sources"]
 clears_on_remove = true
 releases_var_len = false
 registered = true
-writer = "sprites_component::world2d::world2d_dispatch writes the derived row; the component removal callback clears it"
+writer = "sprites_component::world2d::rows::world2d_dispatch writes the derived row; the component removal callback clears it"
 owner = "sprites_component::world2d"
 disposition = "keep: the input of the 2D settings row (world2d_sources)"
 target_contract = ".agents/2D_PLAN.md"
@@ -184,9 +184,9 @@ status = "out-of-scope"
 
 [[site]]
 pattern = "asset-binding"
-file = "plugins/vendor/sprites/component/src/lib.rs"
+file = "plugins/vendor/sprites/component/src/rows.rs"
 count = 1
-owner = "plugins/vendor/sprites/component/src/lib.rs"
+owner = "plugins/vendor/sprites/component/src/rows.rs"
 disposition = "keep: the kind's own, moved with it into its plugin (plugin-migration.md Phases B and C)"
 target_contract = "Phase C; plugin-migration.md"
 test = "none: no test names this row; the owning plugin's suites cover its behaviour"
@@ -236,9 +236,9 @@ status = "verified"
 
 [[site]]
 pattern = "asset-binding"
-file = "plugins/vendor/sprites/component/src/sprite2d.rs"
+file = "plugins/vendor/sprites/component/src/sprite2d/rows.rs"
 count = 1
-owner = "plugins/vendor/sprites/component/src/sprite2d.rs"
+owner = "plugins/vendor/sprites/component/src/sprite2d/rows.rs"
 disposition = "keep: Sprite2D's own asset binding (the 2D source rows, #2312)"
 target_contract = ".agents/2D_PLAN.md"
 test = "none: no named test covers the 2D rows yet (#2312)"
