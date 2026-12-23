@@ -1,19 +1,8 @@
 //! What the sprites plugin registers for a game (and the editor): every
 //! runtime contribution, grouped by the engine seam it plugs into.
 
-use engine_backend::scene::helio_bridge::SceneRowsRegistration;
 use engine_backend::scene::{ClassSpec, ComponentsBuilder};
-use engine_backend::subsystems::render::RenderFeatureRegistration;
-use helio_component::texture_assets::TextureBindingRegistration;
 use sprites_component::SpriteComponent;
-
-/// The overlay's settings from the project's `sprites` settings.
-fn configure_renderer(config: helio::RendererConfig) -> helio::RendererConfig {
-    use engine_backend::subsystems::render::helio_renderer::project_settings;
-    config.with_feature(helio_pass_sprite_batch::SpriteSettings::from_settings(
-        &project_settings::resolved(&helio_pass_sprite_batch::SPRITES),
-    ))
-}
 
 /// Everything the sprites plugin registers for a game.
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
@@ -55,63 +44,38 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         orthographic_half_height: 10.0,
     });
     p.add(
-        engine_backend::subsystems::render::helio_renderer::PickRegistration {
+        engine_backend::scene::pick::PickRegistration {
             origin: p.origin(),
             name: "sprites2d",
             shape: |world, object| {
                 sprites_component::sprite2d_local_bounds(world, object).map(|(min, max)| {
-                    engine_backend::subsystems::render::helio_renderer::PickShape::Custom {
+                    engine_backend::scene::pick::PickShape::Custom {
                         min,
                         max,
                     }
                 })
             },
+            // What a ray meets of a sprite is where its image is drawn. A server
+            // holds no image: a sprite is its box there.
+            #[cfg(feature = "gpu")]
             hit: Some(sprites_component::pick::sprite2d_hit),
+            #[cfg(not(feature = "gpu"))]
+            hit: None,
             triangles: None,
             sub_objects: None,
         },
     );
 
-    // ── Rendering ───────────────────────────────────────────────────────────
-
-    // Sprite culling, batching and the 2D overlay.
-    p.add(RenderFeatureRegistration {
-        origin: p.origin(),
-        features: sprites_component::render_features,
-        configure: configure_renderer,
-    });
-
-    // The project's `sprites` settings group.
-    p.add(
-        pulsar_settings::project::rendering::SettingsGroupRegistration {
-            origin: p.origin(),
-            group: &helio_pass_sprite_batch::SPRITES,
-        },
-    );
-
-    // The sprites' source rows and the join that places them by their owners
-    // as the overlay's rows.
-    p.add(SceneRowsRegistration {
-        origin: p.origin(),
-        name: "sprites.rows",
-        register_columns: sprites_component::register_columns,
-        derivation: Some(sprites_component::derivation),
-    });
-
-    // ── Assets ──────────────────────────────────────────────────────────────
-
-    // A sprite takes in its loaded image.
-    p.add(TextureBindingRegistration {
-        origin: p.origin(),
-        name: "sprites.textures",
-        register: sprites_component::register_texture_binding,
-    });
+    #[cfg(feature = "gpu")]
+    crate::rendering::build(p);
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "gpu")]
     use engine_backend::subsystems::render::helio_renderer::render_features;
 
+    #[cfg(feature = "gpu")]
     #[test]
     fn registers_its_feature() {
         let features = render_features::plugin_features();
