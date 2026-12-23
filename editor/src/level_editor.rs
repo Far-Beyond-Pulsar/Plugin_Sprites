@@ -61,8 +61,8 @@ pub fn create_sprite2d(
 }
 
 /// The 2D quick-add button: its icon and tooltip.
-pub const QUICK_ADD_2D: (fn() -> ui::IconName, &str) =
-    (|| ui::IconName::Image, "Add 2D World Sprite");
+pub const QUICK_ADD_2D: (fn() -> ui::IconName, fn() -> String) =
+    (|| ui::IconName::Image, crate::labels::add_world2d_sprite);
 
 /// The Add menu's label of a 2D world sprite.
 pub fn sprite2d_menu_label() -> String {
@@ -75,7 +75,8 @@ pub fn create_default_sprite2d(state: &mut LevelEditorState) -> CommandResult {
 }
 
 /// The hierarchy's quick-add button: its icon and tooltip.
-pub const QUICK_ADD: (fn() -> ui::IconName, &str) = (|| ui::IconName::Image, "Add 2D Sprite");
+pub const QUICK_ADD: (fn() -> ui::IconName, fn() -> String) =
+    (|| ui::IconName::Image, crate::labels::add_sprite);
 
 /// What the quick-add button does: a default sprite at the centre of the
 /// view.
