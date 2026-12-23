@@ -13,7 +13,7 @@ const SPRITE_PLACEMENT: Placement =
 /// A 2D world's sprite: the same placement plus its pivot offset
 /// (`rows_sprites2d.wgsl`).
 const SPRITE2D_PLACEMENT: Placement =
-    Placement::new("sprites2d", include_str!("rows_sprites2d.wgsl")).reads_owner();
+    Placement::new("sprites2d", include_str!("rows_sprites2d.wgsl")).from_owner();
 
 /// `SpriteSourceRow`: the sprite passes' row (`SpriteRow`, 20 words) at
 /// the 2D origin.
@@ -117,4 +117,34 @@ pub fn scene_rows(device: &wgpu::Device, keys: RowJoinKeys, sources: SpriteSourc
             .packed(1),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The placement hooks compile and validate with the join they are
+    /// appended to (no GPU needed).
+    #[test]
+    fn the_placement_shaders_validate_with_the_join() {
+        for placement in [None, Some(&SPRITE_PLACEMENT), Some(&SPRITE2D_PLACEMENT)] {
+            let source = helio_scene_join::placement_source(placement);
+            let module = naga::front::wgsl::parse_str(&source).expect("parse");
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .expect("validate");
+        }
+    }
+
+    /// The 2D world is framed by the frame camera, which is relative to the
+    /// frame's origin, so its rows are too, and are placed again when the
+    /// origin moves. The overlay's framing is fixed on the screen.
+    #[test]
+    fn the_2d_world_is_placed_relative_to_the_frame_origin() {
+        assert!(SPRITE2D_PLACEMENT.follows_origin);
+        assert!(!SPRITE_PLACEMENT.follows_origin);
+    }
 }

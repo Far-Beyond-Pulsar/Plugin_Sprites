@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use gpui::*;
+use rust_i18n::t;
 use ui::{
     ActiveTheme, Disableable, IconName, Sizable,
     button::{Button, ButtonVariants as _},
@@ -71,7 +72,7 @@ impl LayersPanel {
         &self,
         id: String,
         icon: IconName,
-        tooltip: &'static str,
+        tooltip: String,
         disabled: bool,
         op: LayerOp,
         cx: &mut Context<Self>,
@@ -117,7 +118,7 @@ impl LayersPanel {
             .child(self.button(
                 id("visible"),
                 eye,
-                "Show or hide the layer",
+                t!("Sprites.Layers.ToggleVisible").to_string(),
                 false,
                 LayerOp::SetVisible(number, !layer.visible),
                 cx,
@@ -125,21 +126,18 @@ impl LayersPanel {
             .child(self.button(
                 id("lock"),
                 lock,
-                "Lock or unlock the layer",
+                t!("Sprites.Layers.ToggleLocked").to_string(),
                 false,
                 LayerOp::SetLocked(number, !layer.locked),
                 cx,
             ))
-            .child(
-                div()
-                    .flex_1()
-                    .text_sm()
-                    .child(format!("Layer {number} ({})", layer.sprites)),
-            )
+            .child(div().flex_1().text_sm().child(
+                t!("Sprites.Layers.Row", number = number, count = layer.sprites).to_string(),
+            ))
             .child(self.button(
                 id("up"),
                 IconName::ArrowUp,
-                "Draw further in front",
+                t!("Sprites.Layers.Forward").to_string(),
                 above.is_none(),
                 LayerOp::Swap(number, above.unwrap_or(number)),
                 cx,
@@ -147,7 +145,7 @@ impl LayersPanel {
             .child(self.button(
                 id("down"),
                 IconName::ArrowDown,
-                "Draw further back",
+                t!("Sprites.Layers.Back").to_string(),
                 below.is_none(),
                 LayerOp::Swap(number, below.unwrap_or(number)),
                 cx,
@@ -155,7 +153,7 @@ impl LayersPanel {
             .child(self.button(
                 id("assign"),
                 IconName::Plus,
-                "Move the selected sprites to this layer",
+                t!("Sprites.Layers.Assign").to_string(),
                 selected.is_empty(),
                 LayerOp::Assign(selected.to_vec(), number),
                 cx,
@@ -198,7 +196,7 @@ impl Render for LayersPanel {
             .bg(cx.theme().background)
             .child(
                 Button::new("layer-new")
-                    .label("New layer from selection")
+                    .label(t!("Sprites.Layers.NewFromSelection").to_string())
                     .small()
                     .disabled(selected.is_empty())
                     .on_click(cx.listener(move |_, _, _, cx| {
@@ -210,7 +208,7 @@ impl Render for LayersPanel {
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child("No 2D world sprites in this level.")
+                    .child(t!("Sprites.Layers.Empty").to_string())
                     .into_any_element()
             } else {
                 list.into_any_element()
@@ -224,6 +222,6 @@ impl ui::dock::Panel for LayersPanel {
     }
 
     fn title(&self, _: &Window, _: &App) -> AnyElement {
-        "Layers".into_any_element()
+        t!("Sprites.Layers.Title").to_string().into_any_element()
     }
 }

@@ -180,7 +180,7 @@ impl LayerEdit {
 
 impl ExtensionCommand for LayerEdit {
     fn label(&self) -> String {
-        "Edit Layers".to_string()
+        rust_i18n::t!("Sprites.Layers.Edit").to_string()
     }
 
     fn scope(&self, world: &World) -> Vec<String> {
