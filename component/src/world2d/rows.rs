@@ -73,6 +73,11 @@ pub fn register_world2d_columns(store: &mut SceneGpuStore, device: &std::sync::A
     World2DSourceRow::register_gpu_columns_growable(store, 4, device);
 }
 
+// The join reads rows of these sizes.
+const _: () = assert!(
+    size_of::<World2DSourceRow>() as u64 == helio_pass_sprite_batch::scene_rows::WORLD2D_ROW_BYTES
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
