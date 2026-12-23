@@ -5,21 +5,42 @@ edition = "2021"
 description = "Helio 2D pass: GPU-instanced sprite batcher with texture atlasing"
 license = "MPL-2.0"
 
+[features]
+default = ["gpu"]
+# The passes. Without it the crate is its rows' plain data: what a dedicated
+# server's components take their values from.
+gpu = [
+    "dep:helio-scene-join",
+    "dep:helio-frame-api",
+    "dep:helio-settings",
+    "dep:helio-feature-api",
+    "dep:helio-pass-sprite-cull",
+    "dep:pulsar_reflection",
+    "dep:helio-core",
+    "dep:helio-mats",
+    "dep:wgpu",
+    "dep:bytemuck",
+    "dep:glam",
+    "dep:log",
+    "dep:pulsar_scenedb",
+    "dep:serde_json",
+]
+
 [dependencies]
-helio-scene-join = { workspace = true }
-helio-frame-api = { workspace = true }
-helio-settings = { workspace = true }
-helio-feature-api = { workspace = true }
-helio-pass-sprite-cull = { workspace = true }
-pulsar_reflection = { workspace = true }
-helio-core = { workspace = true }
-helio-mats = { workspace = true }
-wgpu       = { workspace = true }
-bytemuck   = { workspace = true, features = ["derive"] }
-glam       = { workspace = true }
-log        = { workspace = true }
-pulsar_scenedb = { workspace = true }
-serde_json = { workspace = true }
+helio-scene-join = { workspace = true, optional = true }
+helio-frame-api = { workspace = true, optional = true }
+helio-settings = { workspace = true, optional = true }
+helio-feature-api = { workspace = true, optional = true }
+helio-pass-sprite-cull = { workspace = true, optional = true }
+pulsar_reflection = { workspace = true, optional = true }
+helio-core = { workspace = true, optional = true }
+helio-mats = { workspace = true, optional = true }
+wgpu = { workspace = true, optional = true }
+bytemuck = { workspace = true, features = ["derive"], optional = true }
+glam = { workspace = true, optional = true }
+log = { workspace = true, optional = true }
+pulsar_scenedb = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in"] }

@@ -5,16 +5,12 @@ use helio_feature_api::{pass_node, Feature, FeatureRegistrar};
 use helio_frame_api::{FrameNode, Phase, Slot};
 use helio_pass_sprite_cull::SpriteCullPass;
 
+pub use crate::background::WORLD_BACKGROUND;
 use crate::{SharedCulling, SpriteBatchPass, SpriteLayer};
 
 /// Most sprites the overlay draws at once, unless the host says otherwise
 /// ([`crate::SpriteSettings`]).
 pub const MAX_VISIBLE_SPRITES: u32 = 16_384;
-
-/// What a 2D world is cleared to before it draws (a dark slate, in linear light) when the
-/// level holds no `World2DComponent`; its background replaces it (drawn by the
-/// grid pass).
-pub const WORLD_BACKGROUND: [f32; 4] = [0.0075, 0.0090, 0.0120, 1.0];
 
 /// The 2D world culler's outputs, for its feedback node. Apart from the
 /// overlay's ([`SharedCulling`]): a 2D frame has both.
