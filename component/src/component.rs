@@ -133,4 +133,3 @@ impl Default for SpriteComponent {
 
 #[world_component]
 impl SpriteComponent {}
-

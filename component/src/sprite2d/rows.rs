@@ -181,7 +181,10 @@ mod tests {
             }
             .sort_key()
         };
-        assert!(at(1, -512) > at(0, 511), "a higher layer is over every order of a lower one");
+        assert!(
+            at(1, -512) > at(0, 511),
+            "a higher layer is over every order of a lower one"
+        );
         assert!(at(0, 1) > at(0, 0));
         assert!(at(-1, 511) < at(0, -512));
     }
@@ -239,7 +242,10 @@ mod tests {
         // Frame 5 of 4x2 is column 1, row 1; mirrored left to right.
         assert_eq!(row.uv_rect, [0.5, 0.5, 0.25, 1.0]);
         assert_eq!(row.atlas_layer, 9);
-        let off = Sprite2DComponent { enabled: false, ..sprite };
+        let off = Sprite2DComponent {
+            enabled: false,
+            ..sprite
+        };
         assert_eq!(off.to_row(9), bytemuck::Zeroable::zeroed());
     }
 }

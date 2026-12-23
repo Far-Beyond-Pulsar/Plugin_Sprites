@@ -5,8 +5,8 @@ use helio_feature_api::{pass_node, Feature, FeatureRegistrar};
 use helio_frame_api::{FrameNode, Phase, Slot};
 use helio_pass_sprite_cull::SpriteCullPass;
 
-use crate::{SharedCulling, SpriteBatchPass, SpriteLayer};
 pub use crate::background::WORLD_BACKGROUND;
+use crate::{SharedCulling, SpriteBatchPass, SpriteLayer};
 
 /// Most sprites the overlay draws at once, unless the host says otherwise
 /// ([`crate::SpriteSettings`]).

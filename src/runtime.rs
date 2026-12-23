@@ -43,28 +43,22 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         extension: sprites_component::LEVEL2D_EXTENSION,
         orthographic_half_height: 10.0,
     });
-    p.add(
-        engine_backend::scene::pick::PickRegistration {
-            origin: p.origin(),
-            name: "sprites2d",
-            shape: |world, object| {
-                sprites_component::sprite2d_local_bounds(world, object).map(|(min, max)| {
-                    engine_backend::scene::pick::PickShape::Custom {
-                        min,
-                        max,
-                    }
-                })
-            },
-            // What a ray meets of a sprite is where its image is drawn. A server
-            // holds no image: a sprite is its box there.
-            #[cfg(feature = "gpu")]
-            hit: Some(sprites_component::pick::sprite2d_hit),
-            #[cfg(not(feature = "gpu"))]
-            hit: None,
-            triangles: None,
-            sub_objects: None,
+    p.add(engine_backend::scene::pick::PickRegistration {
+        origin: p.origin(),
+        name: "sprites2d",
+        shape: |world, object| {
+            sprites_component::sprite2d_local_bounds(world, object)
+                .map(|(min, max)| engine_backend::scene::pick::PickShape::Custom { min, max })
         },
-    );
+        // What a ray meets of a sprite is where its image is drawn. A server
+        // holds no image: a sprite is its box there.
+        #[cfg(feature = "gpu")]
+        hit: Some(sprites_component::pick::sprite2d_hit),
+        #[cfg(not(feature = "gpu"))]
+        hit: None,
+        triangles: None,
+        sub_objects: None,
+    });
 
     #[cfg(feature = "gpu")]
     crate::rendering::build(p);
@@ -104,10 +98,9 @@ mod tests {
             .into_iter()
             .filter(|summary| summary.origin == pulsar_plugins::origin!())
             .collect();
-        assert!(
-            ours.iter()
-                .any(|summary| summary.category == "component.class")
-        );
+        assert!(ours
+            .iter()
+            .any(|summary| summary.category == "component.class"));
         for summary in &ours {
             assert_eq!(
                 pulsar_plugins::plugin_of(summary.origin).map(|plugin| plugin.id.as_str()),

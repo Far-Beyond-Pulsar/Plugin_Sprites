@@ -35,4 +35,3 @@ pub use world2d::*;
 /// Where the sprites' source rows live.
 /// The file extension of a 2D level (`scene.level2d`), without the dot.
 pub const LEVEL2D_EXTENSION: &str = "level2d";
-

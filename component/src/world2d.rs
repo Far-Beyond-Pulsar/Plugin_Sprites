@@ -59,4 +59,3 @@ pub fn level_world2d(
         pulsar_scene_model::attachments::owner_of(world, instance)?,
     ))
 }
-
