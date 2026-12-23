@@ -6,6 +6,8 @@
 
 rust_i18n::i18n!("locales", fallback = "en");
 
+/// The names the level editor shows for this plugin's entries.
+pub mod labels;
 pub mod layers;
 pub mod layers_panel;
 pub mod level2d;
