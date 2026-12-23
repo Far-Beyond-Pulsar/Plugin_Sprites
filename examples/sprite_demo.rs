@@ -165,7 +165,7 @@ impl ApplicationHandler for App {
         let format = caps
             .formats
             .iter()
-            .find(|f| f.is_srgb())
+            .find(|f| f.has_srgb_suffix())
             .copied()
             .unwrap_or(caps.formats[0]);
         let size = window.inner_size();
@@ -266,6 +266,7 @@ impl ApplicationHandler for App {
             format: wgpu::TextureFormat::Depth32Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let dummy_depth_view = dummy_depth.create_view(&wgpu::TextureViewDescriptor::default());
 
