@@ -4,6 +4,8 @@
 //! submits it through the level editor's extension points. The inspector
 //! edits `SpriteComponent` through its reflected properties.
 
+rust_i18n::i18n!("locales", fallback = "en");
+
 pub mod layers;
 pub mod layers_panel;
 pub mod level2d;
