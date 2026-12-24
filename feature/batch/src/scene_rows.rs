@@ -15,9 +15,9 @@ const SPRITE_PLACEMENT: Placement =
 const SPRITE2D_PLACEMENT: Placement =
     Placement::new("sprites2d", include_str!("rows_sprites2d.wgsl")).from_owner();
 
-/// `SpriteSourceRow`: the sprite passes' row (`SpriteRow`, 20 words) at
+/// `SpriteSourceRow`: the sprite passes' row (`SpriteRow`) at
 /// the 2D origin.
-pub const SPRITE_SOURCE_ROW_BYTES: u64 = 20 * 4;
+pub const SPRITE_SOURCE_ROW_BYTES: u64 = size_of::<crate::SpriteRow>() as u64;
 /// A sprite source row's width word: zero for a disabled sprite.
 const SPRITE_SIZE_WORD: u32 = 2;
 
@@ -27,8 +27,8 @@ pub const SPRITES2D_KEY: BufferKey = BufferKey::of(crate::SPRITE2D_ROWS);
 /// The 2D world's settings row, packed.
 pub const WORLD2D_KEY: BufferKey = BufferKey::of(crate::WORLD2D_ROWS);
 
-/// `World2DRow`: 8 words.
-pub const WORLD2D_ROW_BYTES: u64 = 8 * 4;
+/// `World2DRow`.
+pub const WORLD2D_ROW_BYTES: u64 = size_of::<crate::World2DRow>() as u64;
 /// The row's live word: zero for a disabled component.
 const WORLD2D_LIVE_WORD: u32 = 4;
 
@@ -61,9 +61,16 @@ pub struct SpriteSources {
 /// 2D world's: two tables, so each layer is drawn by its own pass.
 pub fn scene_rows(device: &wgpu::Device, keys: RowJoinKeys, sources: SpriteSources) -> RowJoin {
     let table = |label, key, source, placement| {
-        RowTable::new(label, key, source, SPRITE_SOURCE_ROW_BYTES, 20, GATE_HIDDEN)
-            .placed_by(placement)
-            .gated_on(SPRITE_SIZE_WORD)
+        RowTable::new(
+            label,
+            key,
+            source,
+            SPRITE_SOURCE_ROW_BYTES,
+            (size_of::<crate::SpriteRow>() / 4) as u32,
+            GATE_HIDDEN,
+        )
+        .placed_by(placement)
+        .gated_on(SPRITE_SIZE_WORD)
     };
     RowJoin::new(
         device,
@@ -110,7 +117,7 @@ pub fn scene_rows(device: &wgpu::Device, keys: RowJoinKeys, sources: SpriteSourc
                 WORLD2D_KEY,
                 sources.world_settings,
                 WORLD2D_ROW_BYTES,
-                8,
+                (WORLD2D_ROW_BYTES / 4) as u32,
                 GATE_HIDDEN,
             )
             .gated_on(WORLD2D_LIVE_WORD)
