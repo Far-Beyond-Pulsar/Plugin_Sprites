@@ -14,7 +14,7 @@ log        = { workspace = true }
 
 [dev-dependencies]
 pollster = "0.4"
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { version = "31", features = ["wgsl-in"] }
 # The batch's scene shader includes the texture demand note ("sprite_instance_shaders").
 helio-mats = { workspace = true }
 helio-frame-api = { workspace = true }
