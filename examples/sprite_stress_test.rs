@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use helio_core::RenderGraph;
-use helio_pass_sprite_batch::{SpriteBatchPass, SpriteHandle, SpriteInstance};
+use helio_pass_sprite_batch::{SpriteBatchPass, SpriteHandle, SpriteInstance, SpriteControl};
 use helio_pass_sprite_cull::SpriteCullPass;
 
 mod common;
@@ -124,6 +124,7 @@ struct AppState {
     queue: Arc<wgpu::Queue>,
     surface_format: wgpu::TextureFormat,
     graph: RenderGraph,
+    sprite_control: SpriteControl,
     /// `RenderGraph::execute()` takes a `&dyn SceneInput` for its API shape
     /// only — `SpriteBatchPass` never reads it.
     scene: SceneInputAdapter,
@@ -253,6 +254,7 @@ impl ApplicationHandler for App {
                 )
             })
             .collect();
+        let sprite_control = sprite_pass.control();
         graph.add_pass(Box::new(sprite_cull));
         graph.add_pass(Box::new(sprite_pass));
         graph.lock(size.width.max(1), size.height.max(1));
@@ -282,6 +284,7 @@ impl ApplicationHandler for App {
             queue,
             surface_format: format,
             graph,
+            sprite_control,
             scene,
             dummy_depth_view,
             dot_layer,
@@ -333,10 +336,7 @@ impl ApplicationHandler for App {
                 }
 
                 let dot_layer = state.dot_layer;
-                let sprite_pass = state
-                    .graph
-                    .find_pass_mut::<SpriteBatchPass>()
-                    .expect("sprite batch pass missing from graph");
+                let sprite_pass = &state.sprite_control;
                 for (s, &handle) in state.sprites.iter().zip(state.sprite_handles.iter()) {
                     sprite_pass.update_sprite(
                         handle,
@@ -358,7 +358,7 @@ impl ApplicationHandler for App {
                     log::info!(
                         "[sprite_stress_test] {:.0} fps | pushed={}",
                         state.fps_frames as f32 / elapsed,
-                        sprite_pass.sprite_count(),
+                        state.sprite_handles.len(),
                     );
                     state.fps_frames = 0;
                     state.fps_last_print = Instant::now();

@@ -34,10 +34,10 @@ use std::time::Instant;
 
 use helio_core::RenderGraph;
 use helio_pass_radiance_cascades_2d::{
-    RadianceCascades2DPass, RadianceCascadesCompositePass, RadianceCascadesConfig,
+    CascadeViewControl, RadianceCascades2DPass, RadianceCascadesCompositePass, RadianceCascadesConfig,
 };
-use helio_pass_sprite_batch::{SpriteBatchPass, SpriteHandle, SpriteInstance};
-use helio_pass_sprite_cull::SpriteCullPass;
+use helio_pass_sprite_batch::{SpriteBatchPass, SpriteControl, SpriteHandle, SpriteInstance};
+use helio_pass_sprite_cull::{CullViewControl, SpriteCullPass};
 use image::RgbaImage;
 
 mod common;
@@ -1051,6 +1051,9 @@ struct AppState {
     queue: Arc<wgpu::Queue>,
     surface_format: wgpu::TextureFormat,
     graph: RenderGraph,
+    sprite_control: SpriteControl,
+    view: CullViewControl,
+    light_view: CascadeViewControl,
     scene: SceneInputAdapter,
     dummy_depth_view: wgpu::TextureView,
 
@@ -1595,7 +1598,6 @@ impl ApplicationHandler for App {
             &device,
             &queue,
             format,
-            radiance_pass.radiance_view(),
             [1.35, 1.25, 1.10], // bright, warm daytime sky ambient
             2.0,
         );
@@ -1633,6 +1635,9 @@ impl ApplicationHandler for App {
         );
         let bg_uv = bg_spr.uv;
 
+        let sprite_control = sprite_pass.control();
+        let view = sprite_cull.control();
+        let light_view = radiance_pass.view_control();
         graph.add_pass(Box::new(sprite_cull));
         graph.add_pass(Box::new(sprite_pass));
         graph.add_pass(Box::new(radiance_pass));
@@ -1664,6 +1669,9 @@ impl ApplicationHandler for App {
             queue,
             surface_format: format,
             graph,
+            sprite_control,
+            view,
+            light_view,
             scene,
             dummy_depth_view,
             atlas,
@@ -2049,31 +2057,19 @@ impl ApplicationHandler for App {
                     );
                 }
 
-                let sprite_pass = state
-                    .graph
-                    .find_pass_mut::<SpriteBatchPass>()
-                    .expect("sprite batch pass missing from graph");
                 let (win_w, win_h) = state.window_size;
-                sprite_pass.set_camera(
+                state.sprite_control.set_camera(
                     state.camera_center,
                     Some([win_w as f32 * 0.5 / ZOOM, win_h as f32 * 0.5 / ZOOM]),
                 );
-                state
-                    .graph
-                    .find_pass_mut::<SpriteCullPass>()
-                    .expect("sprite cull pass missing from graph")
-                    .set_view_rect(
-                        state.camera_center,
-                        [win_w as f32 * 0.5 / ZOOM, win_h as f32 * 0.5 / ZOOM],
-                    );
-                state
-                    .graph
-                    .find_pass_mut::<RadianceCascades2DPass>()
-                    .expect("radiance cascades pass missing from graph")
-                    .set_view(
-                        state.camera_center,
-                        [win_w as f32 * 0.5, win_h as f32 * 0.5],
-                    );
+                state.view.set_view_rect(
+                    state.camera_center,
+                    [win_w as f32 * 0.5 / ZOOM, win_h as f32 * 0.5 / ZOOM],
+                );
+                state.light_view.set_view(
+                    state.camera_center,
+                    [win_w as f32 * 0.5, win_h as f32 * 0.5],
+                );
 
                 state.fps_frames += 1;
                 if state.fps_last_print.elapsed().as_secs_f32() >= 1.0 {

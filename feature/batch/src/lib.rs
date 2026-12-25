@@ -37,9 +37,8 @@
 //! no draw while the scene holds no sprite.
 //!
 //! This pass has no dependency on `helio` / `helio-presets` — it only
-//! needs `helio-core` (for the [`RenderPass`] trait and graph plumbing) and
-//! `helio-core` (for [`ResourceRegistry`](helio_core::ResourceRegistry)), matching
-//! every other pass crate. It never touches `PassContext::scene`, so it is
+//! needs `helio-core` (for the [`RenderPass`] trait, its ports and graph
+//! plumbing), matching every other pass crate. It never touches `PassContext::scene`, so it is
 //! usable inside a `RenderGraph` that carries no 3D scene data at all.
 
 mod background;
@@ -56,7 +55,7 @@ mod world_grid;
 #[cfg(feature = "gpu")]
 pub use feature::SpriteFeature;
 #[cfg(feature = "gpu")]
-pub use selection::SpriteSelectionMaskPass;
+pub use selection::{SelectionPorts, SpriteSelectionMaskPass};
 #[cfg(feature = "gpu")]
 pub use settings::{SpriteSettings, SPRITES};
 #[cfg(feature = "gpu")]

@@ -5,7 +5,8 @@
 //! the shader itself. See `world_grid.wgsl`.
 
 use bytemuck::{Pod, Zeroable};
-use helio_core::BufferKey;
+use helio_core::frame_values::EditorGuides;
+use helio_core::BufferHandle;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -126,10 +127,11 @@ impl WorldGrid {
     pub(crate) fn prepare(
         &mut self,
         ctx: &helio_core::PrepareContext,
+        guides: Option<&EditorGuides>,
+        published: Option<BufferHandle>,
         centre: [f32; 2],
         half: [f32; 2],
     ) {
-        let guides = ctx.registry.get(helio_core::resource_keys::editor_guides());
         let now = GridUniform {
             centre,
             half,
@@ -141,9 +143,9 @@ impl WorldGrid {
             ctx.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&now));
             self.written = Some(now);
         }
-        let published = ctx.scene_buffers.get(BufferKey::of(crate::WORLD2D_ROWS));
-        if self.settings.as_ref().map(|(epoch, _)| *epoch) != published.map(|h| h.epoch) {
-            self.settings = published.map(|h| (h.epoch, h.buffer.clone()));
+        if self.settings.as_ref().map(|(epoch, _)| *epoch) != published.as_ref().map(|h| h.epoch)
+        {
+            self.settings = published.map(|h| (h.epoch, h.buffer));
             self.bind_group = None;
         }
         if self.bind_group.is_none() {

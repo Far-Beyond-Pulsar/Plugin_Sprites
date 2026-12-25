@@ -2,8 +2,15 @@
 
 use crate::WorldGrid;
 use bytemuck::{Pod, Zeroable};
-use helio_core::{PassContext, PrepareContext, RenderPass, Result};
-use pulsar_scenedb::gpu::BufferKey;
+use helio_core::frame_values::{EditorGuides, EDITOR_GUIDES};
+use helio_core::graph::ports::{
+    Access, Buffer, Io, Opt, Port, PortDecl, Texture, Value,
+};
+use helio_core::graph::DescriptorContext;
+use helio_core::{BufferContract, PassContext, PortReads, PrepareContext, RenderPass, Result};
+use helio_frame_api::canvas::LIT_MASK;
+use helio_frame_api::gbuffer;
+use helio_mats::{MaterialTable, MATERIAL_TABLE};
 use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
@@ -333,10 +340,11 @@ pub struct SpriteBatchPass {
     clear_color: Option<wgpu::Color>,
     /// The background and grid drawn under the sprites of a world layer ([`WorldGrid`]).
     grid: Option<WorldGrid>,
+    decls: Vec<PortDecl>,
+    io: BatchPorts,
+    control: SpriteControl,
     /// The scene rows buffer this pass draws ([`SpriteLayer::rows`]).
-    rows: &'static str,
-    /// The same, as the slice [`RenderPass::scene_buffers`] returns.
-    rows_list: &'static [&'static str],
+    rows: BufferContract<SpriteRow>,
     /// Whether the camera is the frame's view, read each frame
     /// ([`SpriteLayer::world`]), instead of the fixed overlay framing.
     follows_view: bool,
@@ -356,12 +364,92 @@ pub struct SpriteBatchPass {
 /// The scene buffer the overlay's sprites are drawn from.
 pub const SPRITE_ROWS: &str = "sprite_instances";
 
+/// What a host that drives a pass it added to a graph holds: its changes are
+/// applied at the pass's next prepare.
+#[derive(Clone, Default)]
+pub struct SpriteControl(Arc<Mutex<Vec<SpriteCommand>>>);
+
+#[derive(Clone, Copy)]
+enum SpriteCommand {
+    Update(SpriteHandle, SpriteInstance),
+    Camera([f32; 2], Option<[f32; 2]>),
+}
+
+impl SpriteControl {
+    /// [`SpriteBatchPass::update_sprite`], from outside the graph.
+    pub fn update_sprite(&self, handle: SpriteHandle, instance: SpriteInstance) {
+        self.push(SpriteCommand::Update(handle, instance));
+    }
+
+    /// [`SpriteBatchPass::set_camera`], from outside the graph.
+    pub fn set_camera(&self, center: [f32; 2], half_extent: Option<[f32; 2]>) {
+        self.push(SpriteCommand::Camera(center, half_extent));
+    }
+
+    fn push(&self, command: SpriteCommand) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(command);
+    }
+
+    fn take(&self) -> Vec<SpriteCommand> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+/// What a batcher reads and writes besides its target, by what it is for.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BatchShape {
+    /// The scene's texture table: every scene variant.
+    pub table: bool,
+    /// The world's settings and the editor's guides, for the grid.
+    pub grid: bool,
+    /// The canvas lit mask, contributed.
+    pub lit_mask: bool,
+    /// The frame's depth, attached read-only by the feedback pass.
+    pub depth: bool,
+}
+
+/// The batcher's ports.
+#[derive(Clone, Copy)]
+pub struct BatchPorts {
+    rows: Port<Buffer>,
+    table: Option<Opt<Value<MaterialTable>>>,
+    world_settings: Option<Port<Buffer>>,
+    guides: Option<Port<Value<EditorGuides>>>,
+    lit_mask: Option<Port<Texture>>,
+    depth: Option<Port<Texture>>,
+}
+
+impl BatchPorts {
+    pub fn declare(io: &mut Io, rows: BufferContract<SpriteRow>, shape: BatchShape) -> Self {
+        Self {
+            rows: io.scene(rows),
+            table: shape
+                .table
+                .then(|| io.maybe("material_textures", MATERIAL_TABLE)),
+            world_settings: shape.grid.then(|| io.scene(WORLD2D_SETTINGS)),
+            guides: shape
+                .grid
+                .then(|| io.host("editor_guides", EDITOR_GUIDES)),
+            lit_mask: shape
+                .lit_mask
+                .then(|| io.contribute("lit_mask", LIT_MASK, Access::ColorAttachment)),
+            depth: shape.depth.then(|| io.read("depth", gbuffer::DEPTH)),
+        }
+    }
+}
+
+fn declare(rows: BufferContract<SpriteRow>, shape: BatchShape) -> (Vec<PortDecl>, BatchPorts) {
+    let mut io = Io::default();
+    let ports = BatchPorts::declare(&mut io, rows, shape);
+    (io.into_ports(), ports)
+}
+
 /// Where a scene sprite pass draws from and how it frames them.
 #[derive(Clone, Copy, Debug)]
 pub struct SpriteLayer {
-    /// The scene rows buffer of [`SpriteRow`]s (`"sprite_instances"` for the
+    /// The scene rows buffer of [`SpriteRow`]s ([`SPRITE_INSTANCES`] for the
     /// overlay).
-    pub rows: &'static str,
+    pub rows: BufferContract<SpriteRow>,
     /// The camera is the frame's own orthographic view (a 2D world, panned and
     /// zoomed by the host's camera) instead of the fixed overlay framing
     /// (1 unit = 1 output pixel around the origin).
@@ -374,7 +462,7 @@ pub struct SpriteLayer {
 impl SpriteLayer {
     /// The overlay over the final image: the default.
     pub const OVERLAY: Self = Self {
-        rows: SPRITE_ROWS,
+        rows: SPRITE_INSTANCES,
         world: false,
         clear: None,
     };
@@ -557,6 +645,7 @@ impl SpriteBatchPass {
             },
         );
 
+        let (decls, io) = declare(SPRITE_INSTANCES, BatchShape::default());
         let camera_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Sprite Camera Uniform"),
             size: std::mem::size_of::<SpriteCamera>() as u64,
@@ -658,8 +747,10 @@ impl SpriteBatchPass {
             camera_center: [0.0, 0.0],
             clear_color: Some(wgpu::Color::BLACK),
             grid: None,
-            rows: SPRITE_ROWS,
-            rows_list: &[SPRITE_ROWS],
+            decls,
+            io,
+            control: SpriteControl::default(),
+            rows: SPRITE_INSTANCES,
             follows_view: false,
             frame_origin: [0.0, 0.0],
             scene_overlay: None,
@@ -720,24 +811,15 @@ impl SpriteBatchPass {
     /// The background and grid under this layer's sprites, over its cleared
     /// image. Call it after [`with_layer`](Self::with_layer).
     pub fn with_grid(mut self, grid: WorldGrid) -> Self {
-        // The layer also reads the world's settings.
-        self.rows_list = Box::leak(Box::new([self.rows, WORLD2D_ROWS]));
         self.grid = Some(grid);
+        self.redeclare();
         self
     }
 
     /// Draws `layer` instead of the overlay's sprites (see [`SpriteLayer`]).
     pub fn with_layer(mut self, layer: SpriteLayer) -> Self {
         self.rows = layer.rows;
-        // One small slice per pass built, for the graph's lifetime.
-        self.rows_list = if self.lit_mask {
-            Box::leak(Box::new([
-                layer.rows,
-                helio_frame_api::canvas::MASK_USERS.name(),
-            ]))
-        } else {
-            Box::leak(Box::new([layer.rows]))
-        };
+        self.redeclare();
         self.follows_view = layer.world;
         self.clear_color = layer.clear.map(|[r, g, b, a]| wgpu::Color {
             r: f64::from(r),
@@ -886,7 +968,19 @@ impl SpriteBatchPass {
             textures_version: None,
             material_binding,
         });
+        pass.redeclare();
         pass
+    }
+
+    /// What this pass's ports are, from what it has become.
+    fn redeclare(&mut self) {
+        let shape = BatchShape {
+            table: self.scene_overlay.is_some(),
+            grid: self.grid.is_some(),
+            lit_mask: self.lit_mask,
+            depth: self.is_feedback(),
+        };
+        (self.decls, self.io) = declare(self.rows, shape);
     }
 
     /// Whether this is the overlay's texture feedback pass
@@ -902,6 +996,11 @@ impl SpriteBatchPass {
             Some((s, e)) => (s.min(slot), e.max(slot + 1)),
             None => (slot, slot + 1),
         });
+    }
+
+    /// The handle that changes this pass once a graph owns it.
+    pub fn control(&self) -> SpriteControl {
+        self.control.clone()
     }
 
     /// Adds a new sprite to the pool. `O(1)` amortized (reuses a freed slot
@@ -1269,8 +1368,8 @@ fn create_atlas_array_texture(
 }
 
 impl RenderPass for SpriteBatchPass {
-    fn scene_buffers(&self) -> &'static [&'static str] {
-        self.rows_list
+    fn ports(&self) -> &[PortDecl] {
+        &self.decls
     }
 
     fn set_editor_mode(&mut self, enabled: bool) {
@@ -1298,19 +1397,20 @@ impl RenderPass for SpriteBatchPass {
         }
         // A layer that clears the image is a member while empty too: an empty
         // 2D world is still the background.
-        self.scene_overlay.is_none() || self.clear_color.is_some() || scene.holds_rows(self.rows)
+        self.scene_overlay.is_none()
+            || self.clear_color.is_some()
+            || scene.holds_rows(self.rows.name())
     }
 
-    fn render_pass_descriptor_with_storage<'a>(
+    fn render_pass_descriptor<'a>(
         &'a self,
-        target: &'a wgpu::TextureView,
-        depth: &'a wgpu::TextureView,
-        resources: &'a helio_core::ResourceRegistry<'a>,
+        ctx: &DescriptorContext<'a>,
         storage: &'a mut helio_core::RenderFrameStorage,
     ) -> Option<wgpu::RenderPassDescriptor<'a>> {
-        if self.is_feedback() {
+        if let Some(depth) = self.io.depth {
             // A render the pass does not run in opens no render pass at all.
-            if helio_mats::feedback::skips(resources) {
+            let table = self.io.table.and_then(|port| ctx.ports.try_value(port));
+            if helio_mats::feedback::skips(ctx.ports.texture(depth), table.as_deref()) {
                 return None;
             }
             // No target: the frame's depth, read-only, is the one attachment a
@@ -1318,25 +1418,23 @@ impl RenderPass for SpriteBatchPass {
             return Some(wgpu::RenderPassDescriptor {
                 label: Some("Sprite Batch Feedback Pass"),
                 color_attachments: &[],
-                depth_stencil_attachment: Some(helio_mats::feedback::depth_attachment(depth)),
+                depth_stencil_attachment: Some(helio_mats::feedback::depth_attachment(
+                    ctx.ports.view(depth),
+                )),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
         }
-        if self.lit_mask {
-            let mask = resources.read_texture_view(
-                helio_core::ResourceKey::new(helio_frame_api::canvas::LIT_MASK),
-                "SpriteBatchLitMask",
-            )?;
+        if let Some(mask) = self.io.lit_mask {
             let attachments: &'a [Option<wgpu::RenderPassColorAttachment<'a>>] = storage
                 .retain_boxed_slice(Box::new([Some(wgpu::RenderPassColorAttachment {
-                    view: mask,
+                    view: ctx.ports.view(mask),
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         // Layer 0, lit: what no sprite covers.
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: ctx.load_op(mask, wgpu::Color::TRANSPARENT),
                         store: wgpu::StoreOp::Store,
                     },
                 })]));
@@ -1360,7 +1458,7 @@ impl RenderPass for SpriteBatchPass {
         };
         let attachments: &'a [Option<wgpu::RenderPassColorAttachment<'a>>] = storage
             .retain_boxed_slice(Box::new([Some(wgpu::RenderPassColorAttachment {
-                view: target,
+                view: ctx.target,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -1378,25 +1476,13 @@ impl RenderPass for SpriteBatchPass {
         })
     }
 
-    /// A layer that clears the image (the 2D world) is what produces it.
-    fn writes_target(&self) -> bool {
-        self.clear_color.is_some() && self.follows_view && !self.lit_mask && !self.is_feedback()
-    }
-
-    fn declare_resources(&self, builder: &mut helio_core::graph::ResourceBuilder) {
-        if self.scene_overlay.is_some() {
-            builder.read(helio_mats::MATERIAL_TEXTURES);
-        }
-        if self.lit_mask {
-            builder.write_color_raw(
-                helio_frame_api::canvas::LIT_MASK,
-                helio_frame_api::canvas::LIT_MASK_FORMAT,
-                helio_core::graph::ResourceSize::Output,
-            );
-        }
-    }
-
     fn prepare(&mut self, ctx: &PrepareContext) -> Result<()> {
+        for command in self.control.take() {
+            match command {
+                SpriteCommand::Update(handle, instance) => self.update_sprite(handle, instance),
+                SpriteCommand::Camera(center, half) => self.set_camera(center, half),
+            }
+        }
         if ctx.width != self.last_width || ctx.height != self.last_height {
             self.last_width = ctx.width;
             self.last_height = ctx.height;
@@ -1422,7 +1508,9 @@ impl RenderPass for SpriteBatchPass {
                 // frame's: its rectangle is absolute.
                 let [x, y] = self.camera_center;
                 let [ox, oy] = self.frame_origin;
-                grid.prepare(ctx, [x + ox, y + oy], half);
+                let guides = self.io.guides.map(|port| ctx.value(port));
+                let settings = self.io.world_settings.and_then(|port| ctx.rows(port));
+                grid.prepare(ctx, guides.as_deref(), settings, [x + ox, y + oy], half);
             }
         }
         if self.camera_dirty {
@@ -1448,7 +1536,8 @@ impl RenderPass for SpriteBatchPass {
             ctx.write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&uniform));
         }
 
-        let scene_instances = ctx.scene_buffers.get(BufferKey::of(self.rows));
+        let scene_instances = ctx.rows(self.io.rows);
+        let scene_instances = scene_instances.as_ref();
         let scene_epoch = scene_instances.map(|handle| handle.epoch);
         if self.scene_instances_epoch != scene_epoch {
             self.scene_instances_buf = scene_instances.map(|handle| handle.buffer.clone());
@@ -1558,15 +1647,17 @@ impl RenderPass for SpriteBatchPass {
             grid.draw(&mut rp);
         }
         if let Some(overlay) = self.scene_overlay.as_mut() {
-            // The scene's texture table, published per frame by the renderer.
-            let Some(textures) = ctx
-                .registry
-                .get::<helio_mats::MaterialTextureBindings<'_>>(helio_mats::material_textures())
-            else {
+            // The scene's texture table, published every frame by the materials.
+            let Some(table) = self.io.table.and_then(|port| ctx.try_value(port)) else {
                 return Ok(());
             };
+            let views = table.view_refs();
+            let textures = table.bindings(&views);
             if overlay.role == helio_mats::ProgramRole::Feedback
-                && helio_mats::feedback::skips(ctx.registry)
+                && helio_mats::feedback::skips(
+                    self.io.depth.and_then(|port| ctx.texture(port)).as_ref(),
+                    Some(&table),
+                )
             {
                 // Not a render the feedback pass runs in (its cadence, off, or a
                 // multiview frame).
@@ -1609,7 +1700,7 @@ impl RenderPass for SpriteBatchPass {
                     textures.feedback_origin,
                 );
                 rp.set_viewport(x, y, width, height, 0.0, 1.0);
-                helio_mats::feedback::note_drawn_at(ctx.registry, overlay.feedback_layout.divisor);
+                helio_mats::feedback::note_drawn_at(Some(&table), overlay.feedback_layout.divisor);
             }
             rp.set_pipeline(&overlay.pipeline);
             rp.set_bind_group(1, overlay.textures_bg.as_ref().unwrap(), &[]);

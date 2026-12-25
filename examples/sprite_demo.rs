@@ -25,8 +25,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use helio_core::RenderGraph;
-use helio_pass_sprite_batch::{SpriteBatchPass, SpriteHandle, SpriteInstance};
-use helio_pass_sprite_cull::SpriteCullPass;
+use helio_pass_sprite_batch::{SpriteBatchPass, SpriteControl, SpriteHandle, SpriteInstance};
+use helio_pass_sprite_cull::{CullViewControl, SpriteCullPass};
 
 mod common;
 // Shared with the authoring demos; this one draws through the pass directly,
@@ -66,6 +66,8 @@ struct AppState {
     queue: Arc<wgpu::Queue>,
     surface_format: wgpu::TextureFormat,
     graph: RenderGraph,
+    sprites: SpriteControl,
+    view: CullViewControl,
     /// `RenderGraph::execute()` takes a `&dyn SceneInput` for its API shape
     /// only — `SpriteBatchPass` never reads it. Constructed once and
     /// otherwise ignored, so this demo can skip `helio::Renderer`/SceneDB
@@ -248,6 +250,8 @@ impl ApplicationHandler for App {
                 .insert_sprite(SpriteInstance::new(pos, [48.0, 48.0]).with_atlas_layer(disc_layer));
         }
 
+        let sprites = sprite_pass.control();
+        let view = sprite_cull.control();
         graph.add_pass(Box::new(sprite_cull));
         graph.add_pass(Box::new(sprite_pass));
         graph.lock(size.width.max(1), size.height.max(1));
@@ -277,6 +281,8 @@ impl ApplicationHandler for App {
             queue,
             surface_format: format,
             graph,
+            sprites,
+            view,
             scene,
             dummy_depth_view,
             start_time: Instant::now(),
@@ -311,9 +317,7 @@ impl ApplicationHandler for App {
                 // The default camera derives its view from the render target
                 // size, so the cull pass's view rect must track it too.
                 state
-                    .graph
-                    .find_pass_mut::<SpriteCullPass>()
-                    .expect("sprite cull pass missing from graph")
+                    .view
                     .set_view_rect([0.0, 0.0], [s.width as f32 * 0.5, s.height as f32 * 0.5]);
             }
             WindowEvent::RedrawRequested => {
@@ -321,10 +325,7 @@ impl ApplicationHandler for App {
 
                 let disc_layer = state.disc_layer;
                 let ring_layer = state.ring_layer;
-                let sprite = state
-                    .graph
-                    .find_pass_mut::<SpriteBatchPass>()
-                    .expect("sprite batch pass missing from graph");
+                let sprite = &state.sprites;
 
                 // Ring of spinning sprites, alternating atlas layers — proves
                 // the texture-array atlas (both shapes come from one bind
@@ -379,7 +380,10 @@ impl ApplicationHandler for App {
                     state.last_stats_log = std::time::Instant::now();
                     // The visible/drawn count lives on the GPU now — the CPU
                     // only knows how many sprites are in the pool.
-                    log::info!("[sprite_demo] pushed={}", sprite.sprite_count());
+                    log::info!(
+                        "[sprite_demo] pushed={}",
+                        state.ring_handles.len() + state.stack_handles.len()
+                    );
                 }
 
                 let output = match state.surface.get_current_texture() {

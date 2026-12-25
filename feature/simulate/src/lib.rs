@@ -196,15 +196,6 @@ impl RenderPass for SpriteSimulatePass {
         "SpriteSimulate"
     }
 
-    fn render_pass_descriptor<'a>(
-        &'a self,
-        _target: &'a wgpu::TextureView,
-        _depth: &'a wgpu::TextureView,
-        _resources: &'a helio_core::ResourceRegistry<'a>,
-    ) -> Option<wgpu::RenderPassDescriptor<'a>> {
-        None // compute-only pass
-    }
-
     fn prepare(&mut self, ctx: &PrepareContext) -> Result<()> {
         let u = SimUniforms {
             bounds_min: self.bounds_min,

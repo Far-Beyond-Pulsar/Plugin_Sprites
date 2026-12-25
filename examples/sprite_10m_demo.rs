@@ -38,8 +38,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use helio_core::RenderGraph;
-use helio_pass_sprite_batch::{SpriteBatchPass, SpriteInstance};
-use helio_pass_sprite_cull::SpriteCullPass;
+use helio_pass_sprite_batch::{SpriteControl, SpriteBatchPass, SpriteInstance};
+use helio_pass_sprite_cull::{CullViewControl, SpriteCullPass};
 use helio_pass_sprite_simulate::SpriteSimulatePass;
 
 mod common;
@@ -153,6 +153,8 @@ struct AppState {
     queue: Arc<wgpu::Queue>,
     surface_format: wgpu::TextureFormat,
     graph: RenderGraph,
+    sprites: SpriteControl,
+    view: CullViewControl,
     /// `RenderGraph::execute()` takes a `&dyn SceneInput` for its API shape
     /// only — none of the three sprite passes read it.
     scene: SceneInputAdapter,
@@ -317,6 +319,8 @@ impl ApplicationHandler for App {
 
         // Order matters: simulate writes positions the cull pass reads, and
         // cull writes the draw order/indirect args the batch pass reads.
+        let sprites = sprite_pass.control();
+        let view = sprite_cull.control();
         graph.add_pass(Box::new(sprite_simulate));
         graph.add_pass(Box::new(sprite_cull));
         graph.add_pass(Box::new(sprite_pass));
@@ -348,6 +352,8 @@ impl ApplicationHandler for App {
             queue,
             surface_format: format,
             graph,
+            sprites,
+            view,
             scene,
             dummy_depth_view,
             sprite_count: count,
@@ -453,12 +459,8 @@ impl ApplicationHandler for App {
 
                 let camera_center = state.camera_center;
                 let camera_half = state.camera_half();
-                if let Some(sprite_pass) = state.graph.find_pass_mut::<SpriteBatchPass>() {
-                    sprite_pass.set_camera(camera_center, Some(camera_half));
-                }
-                if let Some(sprite_cull) = state.graph.find_pass_mut::<SpriteCullPass>() {
-                    sprite_cull.set_view_rect(camera_center, camera_half);
-                }
+                state.sprites.set_camera(camera_center, Some(camera_half));
+                state.view.set_view_rect(camera_center, camera_half);
 
                 state.fps_frames += 1;
                 if state.fps_last_print.elapsed().as_secs_f32() >= 1.0 {

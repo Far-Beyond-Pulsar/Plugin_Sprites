@@ -1,12 +1,15 @@
 //! 2D sprites as a feature: the overlay that culls, sorts and draws the
 //! scene's sprites over the final image, and its texture feedback pass.
 
+use helio_core::graph::ports::{Io, Ports};
 use helio_feature_api::{pass_node, Feature, FeatureRegistrar};
 use helio_frame_api::{FrameNode, Phase, Slot};
-use helio_pass_sprite_cull::SpriteCullPass;
+use helio_pass_sprite_cull::{CullPorts, SpriteCullPass};
 
 pub use crate::background::WORLD_BACKGROUND;
-use crate::{SharedCulling, SpriteBatchPass, SpriteLayer};
+use crate::{
+    BatchPorts, BatchShape, SelectionPorts, SharedCulling, SpriteBatchPass, SpriteLayer,
+};
 
 /// Most sprites the overlay draws at once, unless the host says otherwise
 /// ([`crate::SpriteSettings`]).
@@ -21,6 +24,70 @@ struct WorldCulling(SharedCulling);
 /// the GPU, then drawn by their own orthographic camera (1 unit = 1 output
 /// pixel, origin at the centre), so the 3D camera does not move them.
 pub struct SpriteFeature;
+
+const TABLE: BatchShape = BatchShape {
+    table: true,
+    grid: false,
+    lit_mask: false,
+    depth: false,
+};
+const WORLD: BatchShape = BatchShape { grid: true, ..TABLE };
+const FEEDBACK: BatchShape = BatchShape { depth: true, ..TABLE };
+const LIT_MASK: BatchShape = BatchShape {
+    lit_mask: true,
+    ..TABLE
+};
+
+/// The pins of each sprite node: its passes' ports.
+struct OverlayNode;
+impl Ports for OverlayNode {
+    fn declare(io: &mut Io) -> Self {
+        CullPorts::declare(io, crate::SPRITE_INSTANCES);
+        BatchPorts::declare(io, crate::SPRITE_INSTANCES, TABLE);
+        Self
+    }
+}
+
+struct WorldNode;
+impl Ports for WorldNode {
+    fn declare(io: &mut Io) -> Self {
+        CullPorts::declare(io, crate::SPRITE2D_INSTANCES);
+        BatchPorts::declare(io, crate::SPRITE2D_INSTANCES, WORLD);
+        Self
+    }
+}
+
+struct WorldFeedbackNode;
+impl Ports for WorldFeedbackNode {
+    fn declare(io: &mut Io) -> Self {
+        BatchPorts::declare(io, crate::SPRITE2D_INSTANCES, FEEDBACK);
+        Self
+    }
+}
+
+struct LitMaskNode;
+impl Ports for LitMaskNode {
+    fn declare(io: &mut Io) -> Self {
+        BatchPorts::declare(io, crate::SPRITE2D_INSTANCES, LIT_MASK);
+        Self
+    }
+}
+
+struct SelectionNode;
+impl Ports for SelectionNode {
+    fn declare(io: &mut Io) -> Self {
+        SelectionPorts::declare(io, crate::SPRITE2D_INSTANCES);
+        Self
+    }
+}
+
+struct OverlayFeedbackNode;
+impl Ports for OverlayFeedbackNode {
+    fn declare(io: &mut Io) -> Self {
+        BatchPorts::declare(io, crate::SPRITE_INSTANCES, FEEDBACK);
+        Self
+    }
+}
 
 impl Feature for SpriteFeature {
     fn id(&self) -> &'static str {
@@ -83,6 +150,7 @@ impl Feature for SpriteFeature {
                     Ok(())
                 },
             )
+            .with_ports::<OverlayNode>()
             .with_marker_after()
             .in_slot(Slot::Display, 10),
         );
@@ -101,7 +169,7 @@ impl Feature for SpriteFeature {
                     let queue = build.env.queue;
                     let frame = build.env.frame;
                     let layer = SpriteLayer {
-                        rows: crate::SPRITE2D_ROWS,
+                        rows: crate::SPRITE2D_INSTANCES,
                         world: true,
                         clear: Some(WORLD_BACKGROUND),
                     };
@@ -126,7 +194,7 @@ impl Feature for SpriteFeature {
                             .unwrap_or_default()
                             .max_visible,
                     )
-                    .with_rows(crate::SPRITE2D_ROWS)
+                    .with_rows(crate::SPRITE2D_INSTANCES)
                     .follow_frame_view();
                     let mut batch = batch;
                     batch.use_gpu_culling(cull.draw_order_buf.clone(), cull.indirect_buf.clone());
@@ -141,6 +209,7 @@ impl Feature for SpriteFeature {
                     Ok(())
                 },
             )
+            .with_ports::<WorldNode>()
             .with_marker_after()
             .in_slot(Slot::Canvas, 0),
         );
@@ -174,7 +243,7 @@ impl Feature for SpriteFeature {
                         layout,
                     )
                     .with_layer(SpriteLayer {
-                        rows: crate::SPRITE2D_ROWS,
+                        rows: crate::SPRITE2D_INSTANCES,
                         world: true,
                         clear: None,
                     });
@@ -182,6 +251,7 @@ impl Feature for SpriteFeature {
                     Ok(())
                 },
             )
+            .with_ports::<WorldFeedbackNode>()
             .in_slot(Slot::Canvas, 1),
         );
         // Which of the 2D world's pixels its lighting leaves alone or lights
@@ -204,7 +274,7 @@ impl Feature for SpriteFeature {
                         culling,
                     )
                     .with_layer(SpriteLayer {
-                        rows: crate::SPRITE2D_ROWS,
+                        rows: crate::SPRITE2D_INSTANCES,
                         world: true,
                         clear: None,
                     });
@@ -212,6 +282,7 @@ impl Feature for SpriteFeature {
                     Ok(())
                 },
             )
+            .with_ports::<LitMaskNode>()
             .with_marker_after()
             .in_slot(Slot::Canvas, 3),
         );
@@ -227,11 +298,12 @@ impl Feature for SpriteFeature {
                 |build| {
                     build.graph.add_pass(Box::new(crate::SpriteSelectionMaskPass::new(
                         build.env.device,
-                        crate::SPRITE2D_ROWS,
+                        crate::SPRITE2D_INSTANCES,
                     )));
                     Ok(())
                 },
             )
+            .with_ports::<SelectionNode>()
             .drawer(Phase::SelectionMask, 0),
         );
         // The overlay's texture feedback (`helio_mats::feedback`): the culled
@@ -246,6 +318,7 @@ impl Feature for SpriteFeature {
                 "The sprites again at a fraction of the resolution, noting which images they read (texture streaming's demand), at full detail while they are on screen. Draws no pixels; draws what the overlay culled the frame before.",
                 overlay_feedback,
             )
+            .with_ports::<OverlayFeedbackNode>()
             .in_slot(Slot::Feedback, 50),
         );
         // The overlay's sprites over a 2D world (its HUD), for the same reason.
@@ -257,6 +330,7 @@ impl Feature for SpriteFeature {
                 "In a 2D world: the overlay's sprites, noting which images they read (texture streaming's demand). Draws no pixels.",
                 overlay_feedback,
             )
+            .with_ports::<OverlayFeedbackNode>()
             .in_slot(Slot::Canvas, 2),
         );
     }

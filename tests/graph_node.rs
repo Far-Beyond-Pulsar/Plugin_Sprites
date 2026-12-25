@@ -1,6 +1,6 @@
 //! The sprite overlay (culling and batching, one unit) is a node of render
 //! graphs: registered by the plugin's root through its render feature, pins
-//! found by the probe from what its passes declare, placed in the default
+//! from what its passes declare, placed in the default
 //! deferred graph at the display slot (over the final image), built from a
 //! graph asset, and absent, with the reason, while the plugin is disabled.
 
@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use engine_backend::subsystems::render::helio_renderer::{pipelines, render_features};
 use helio::{DebugDrawState, PassBuildContext, RendererConfig};
-use helio_graph_asset::{GraphAsset, NodeInstance, NodeRegistry, PinKind, validate};
+use helio_graph_asset::{GraphAsset, NodeInstance, NodeRegistry, validate};
 use pulsar_scenedb::gpu::{EngineGpuContext, GpuMirrorHandle, SceneGpuConfig, SceneGpuStore};
 
 /// Every sprite node: kind, the feature that registers it, the pass types its
@@ -90,8 +90,8 @@ fn asset_of(registry: &NodeRegistry) -> GraphAsset {
 /// build order, with whether the pass is a member of the frame (`None`: no
 /// GPU). A sprite pass is a member only while the scene holds a sprite
 /// (`RenderPass::is_member`), so a graph over an empty scene holds them
-/// dormant: `RenderGraph::pass_count` counts the members only, the build
-/// order's declarations list both.
+/// dormant: `RenderGraph::pass_count` counts the members only, the pass
+/// identities list both.
 fn pass_types(asset: &GraphAsset) -> Option<Vec<(String, bool)>> {
     let (device, queue) = device()?;
     let gpu = EngineGpuContext::new(Arc::clone(&device), Arc::clone(&queue));
@@ -121,9 +121,15 @@ fn pass_types(asset: &GraphAsset) -> Option<Vec<(String, bool)>> {
         .unwrap_or_else(|errors| panic!("the graph builds: {errors:?}"));
     Some(
         graph
-            .build_order_declarations()
+            .pass_identities()
             .into_iter()
-            .map(|(pass, member)| (pass.type_name.to_string(), member))
+            .zip(graph.pass_states())
+            .map(|(pass, state)| {
+                (
+                    pass.type_name.to_string(),
+                    !matches!(state.state, helio_core::graph::RunState::NotMember),
+                )
+            })
             .collect(),
     )
 }
@@ -139,7 +145,7 @@ fn every_pass_is_a_registered_node() {
             .unwrap_or_else(|| panic!("{kind} is not registered"));
         assert_eq!(registry.feature_of(kind), Some(*feature), "{kind}");
         assert!(
-            node.generated,
+            !node.ports(&Default::default()).is_empty(),
             "{kind}: pins come from what the pass declares"
         );
         assert!(node.params.iter().any(|p| p.key == "enabled"), "{kind}");
@@ -228,43 +234,12 @@ fn the_graph_builds_the_nodes_and_enabled_off_bypasses_them() {
 }
 
 #[test]
-fn the_probe_gives_the_nodes_the_pins_their_passes_declare() {
-    let _serial = serial();
-    pulsar_plugins::deactivate();
-    let registry = pipelines::graph_node_registry();
-    if pipelines::graph_pin_probe().is_none() {
-        eprintln!("GPU_VALIDATION_SKIPPED_NO_ADAPTER: node pins of pulsar.sprites");
-        return;
-    }
-    for (kind, ..) in NODES {
-        let pins = registry
-            .get(kind)
-            .unwrap_or_else(|| panic!("{kind} is not registered"))
-            .pins(&Default::default());
-        assert!(
-            pins.inputs.iter().any(|p| p.ty.kind == PinKind::Flow),
-            "{kind}: {pins:?}"
-        );
-        assert!(
-            pins.outputs.iter().any(|p| p.ty.kind == PinKind::Flow),
-            "{kind}: {pins:?}"
-        );
-        eprintln!("{kind} PINS {pins:?}");
-    }
-}
-
-#[test]
 fn a_disabled_plugin_has_no_nodes_and_a_graph_naming_one_says_so() {
     let _serial = serial();
     pulsar_plugins::deactivate();
     let with_plugin = registry();
     let mut asset = asset_of(&with_plugin);
-    asset.nodes.push(NodeInstance {
-        id: "extra".into(),
-        kind: "helio.pass.sprite_overlay".into(),
-        params: Default::default(),
-        position: [0.0; 2],
-    });
+    asset.nodes.push(NodeInstance::new("extra", "helio.pass.sprite_overlay"));
 
     pulsar_plugins::activate(&pulsar_plugins::resolve(
         pulsar_plugins::installed(),

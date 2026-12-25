@@ -50,8 +50,11 @@
 //! the pool (e.g. `SpriteBatchPass::reserve`) *before* wiring GPU culling in.
 
 use bytemuck::{Pod, Zeroable};
-use helio_core::{CommandRecorder, PassContext, PrepareContext, RenderPass, Result};
-use std::sync::Arc;
+use helio_core::graph::ports::{Buffer, Io, Port, PortDecl};
+use helio_core::{
+    BufferContract, CommandRecorder, PassContext, PortReads, PrepareContext, RenderPass, Result,
+};
+use std::sync::{Arc, Mutex};
 
 /// A sprite's row in WGSL (`//!use sprite_instance`): `struct
 /// SpriteInstance`, `helio_pass_sprite_batch::SpriteInstance` field for
@@ -86,7 +89,49 @@ struct CullUniforms {
 /// GPU-side compute pass: culls a growable sprite pool against a view rect
 /// and depth-sorts the survivors, entirely on the GPU. See the module doc
 /// comment for the full design.
+/// The overlay's sprite rows (80 bytes each), what an unconfigured culler reads.
+pub const SPRITE_INSTANCE_ROWS: BufferContract<[u32; 20]> =
+    BufferContract::new("sprite_instances");
+
+/// The view rectangle a host sets on a culler a graph owns.
+#[derive(Clone, Default)]
+pub struct CullViewControl(Arc<Mutex<Option<([f32; 2], [f32; 2])>>>);
+
+impl CullViewControl {
+    /// [`SpriteCullPass::set_view_rect`], from outside the graph.
+    pub fn set_view_rect(&self, center: [f32; 2], half_extent: [f32; 2]) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((center, half_extent));
+    }
+
+    fn take(&self) -> Option<([f32; 2], [f32; 2])> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
+
+/// The culler's ports: the scene rows it culls.
+#[derive(Clone, Copy)]
+pub struct CullPorts {
+    rows: Port<Buffer>,
+}
+
+impl CullPorts {
+    pub fn declare<R>(io: &mut Io, rows: BufferContract<R>) -> Self {
+        Self {
+            rows: io.scene(rows),
+        }
+    }
+}
+
+fn declare<R>(rows: BufferContract<R>) -> (Vec<PortDecl>, CullPorts) {
+    let mut io = Io::default();
+    let ports = CullPorts::declare(&mut io, rows);
+    (io.into_ports(), ports)
+}
+
 pub struct SpriteCullPass {
+    decls: Vec<PortDecl>,
+    io: CullPorts,
+    control: CullViewControl,
     max_visible: u32,
 
     cull_pipeline: wgpu::ComputePipeline,
@@ -119,7 +164,6 @@ pub struct SpriteCullPass {
     skip_while_empty: bool,
     /// The scene rows buffer this pass culls ([`SpriteCullPass::with_rows`]).
     rows: &'static str,
-    rows_list: &'static [&'static str],
     /// The view rect is the frame camera's, read each frame
     /// ([`SpriteCullPass::follow_frame_view`]).
     follows_view: bool,
@@ -345,6 +389,7 @@ impl SpriteCullPass {
             max_visible,
         );
 
+        let (decls, io) = declare(SPRITE_INSTANCE_ROWS);
         Self {
             max_visible,
             cull_pipeline,
@@ -366,8 +411,10 @@ impl SpriteCullPass {
             follow_target: None,
             target_size: (0, 0),
             skip_while_empty: false,
-            rows: "sprite_instances",
-            rows_list: &["sprite_instances"],
+            decls,
+            io,
+            control: CullViewControl::default(),
+            rows: SPRITE_INSTANCE_ROWS.name(),
             follows_view: false,
             prepare_pipeline,
             prepare_bind_group,
@@ -430,6 +477,11 @@ impl SpriteCullPass {
         self.view_dirty = true;
     }
 
+    /// The handle that moves the view once a graph owns this pass.
+    pub fn control(&self) -> CullViewControl {
+        self.control.clone()
+    }
+
     /// Culls against a view rect centred on `center` that follows the
     /// render size the pass is prepared with, 1 unit = 1 pixel: the paired
     /// batch pass's default framing (`SpriteBatchPass::set_camera(center,
@@ -442,10 +494,9 @@ impl SpriteCullPass {
 
     /// Culls the scene rows buffer `rows` instead of `"sprite_instances"`
     /// (a 2D world's sprites are their own layer).
-    pub fn with_rows(mut self, rows: &'static str) -> Self {
-        self.rows = rows;
-        // One small slice per pass built, for the graph's lifetime.
-        self.rows_list = Box::leak(Box::new([rows]));
+    pub fn with_rows<R>(mut self, rows: BufferContract<R>) -> Self {
+        self.rows = rows.name();
+        (self.decls, self.io) = declare(rows);
         self
     }
 
@@ -508,8 +559,8 @@ fn storage_entry(binding: u32, read_only: bool) -> wgpu::BindGroupLayoutEntry {
 }
 
 impl RenderPass for SpriteCullPass {
-    fn scene_buffers(&self) -> &'static [&'static str] {
-        self.rows_list
+    fn ports(&self) -> &[PortDecl] {
+        &self.decls
     }
 
     fn set_editor_mode(&mut self, enabled: bool) {
@@ -527,19 +578,12 @@ impl RenderPass for SpriteCullPass {
         "SpriteCull"
     }
 
-    fn render_pass_descriptor<'a>(
-        &'a self,
-        _target: &'a wgpu::TextureView,
-        _depth: &'a wgpu::TextureView,
-        _resources: &'a helio_core::ResourceRegistry<'a>,
-    ) -> Option<wgpu::RenderPassDescriptor<'a>> {
-        None // compute-only pass
-    }
-
     fn prepare(&mut self, ctx: &PrepareContext) -> Result<()> {
-        let scene = ctx
-            .scene_buffers
-            .get(pulsar_scenedb::gpu::BufferKey::of(self.rows));
+        if let Some((center, half)) = self.control.take() {
+            self.set_view_rect(center, half);
+        }
+        let scene = ctx.rows(self.io.rows);
+        let scene = scene.as_ref();
         if self.follows_view {
             let (center, half) = ctx.camera_data.orthographic_xy_rect();
             let min = [center[0] - half[0], center[1] - half[1]];
