@@ -131,7 +131,7 @@ status = "verified"
 [[buffer]]
 key = "sprite_instances"
 producers = []
-consumers = ["helio-pass-sprite-batch"]
+consumers = ["helio-pass-sprite-batch", "helio-pass-sprite-cull"]
 owner = "helio-scene-derivations environment join (execution output)"
 disposition = "keep: authored 2D sprites, joined on the GPU from sprite_sources and the owner transform/visibility; the default graphs' 2D overlay culls, Z-sorts and draws them after post-processing (#1060)"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -153,7 +153,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-batch"
 in_default_graph = false
-reads = ["canvas_mask_users", "object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "world2d_rows"]
+reads = ["canvas_mask_users", "component_owners", "object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "world2d_rows"]
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -163,7 +163,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-cull"
 in_default_graph = false
-reads = []
+reads = ["sprite_instances"]
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"

@@ -25,6 +25,10 @@
 // the plugin; a project enables it or not (`pulsar_plugins`).
 pulsar_plugins::installed!("pulsar-plugin.toml", build);
 
+// This root's text (`locales/`).
+#[cfg(feature = "editor")]
+rust_i18n::i18n!("locales", fallback = "en");
+
 pub use sprites_component;
 #[cfg(feature = "editor")]
 pub use sprites_editor;
@@ -39,6 +43,9 @@ pub mod editor;
 /// Everything the plugin registers (runtime always, editor with the `editor`
 /// feature), through the builder the kernel hands the plugin's root.
 pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
+    // The property categories, translated where shown (`locales/`).
+    #[cfg(feature = "editor")]
+    pulsar_plugins::translations!(p);
     // The icon the editor shows beside this plugin (Extensions window).
     #[cfg(feature = "editor")]
     p.add(pulsar_plugins::PluginIcon {
