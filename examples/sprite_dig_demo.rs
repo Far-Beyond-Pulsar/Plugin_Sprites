@@ -34,7 +34,8 @@ use std::time::Instant;
 
 use helio_core::RenderGraph;
 use helio_pass_radiance_cascades_2d::{
-    CascadeViewControl, RadianceCascades2DPass, RadianceCascadesCompositePass, RadianceCascadesConfig,
+    CascadeViewControl, RadianceCascades2DPass, RadianceCascadesCompositePass,
+    RadianceCascadesConfig,
 };
 use helio_pass_sprite_batch::{SpriteBatchPass, SpriteControl, SpriteHandle, SpriteInstance};
 use helio_pass_sprite_cull::{CullViewControl, SpriteCullPass};

@@ -3,9 +3,7 @@
 use crate::WorldGrid;
 use bytemuck::{Pod, Zeroable};
 use helio_core::frame_values::{EditorGuides, EDITOR_GUIDES};
-use helio_core::graph::ports::{
-    Access, Buffer, Io, Opt, Port, PortDecl, Texture, Value,
-};
+use helio_core::graph::ports::{Access, Buffer, Io, Opt, Port, PortDecl, Texture, Value};
 use helio_core::graph::DescriptorContext;
 use helio_core::{BufferContract, PassContext, PortReads, PrepareContext, RenderPass, Result};
 use helio_frame_api::canvas::LIT_MASK;
@@ -387,7 +385,10 @@ impl SpriteControl {
     }
 
     fn push(&self, command: SpriteCommand) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(command);
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(command);
     }
 
     fn take(&self) -> Vec<SpriteCommand> {
@@ -427,9 +428,7 @@ impl BatchPorts {
                 .table
                 .then(|| io.maybe("material_textures", MATERIAL_TABLE)),
             world_settings: shape.grid.then(|| io.scene(WORLD2D_SETTINGS)),
-            guides: shape
-                .grid
-                .then(|| io.host("editor_guides", EDITOR_GUIDES)),
+            guides: shape.grid.then(|| io.host("editor_guides", EDITOR_GUIDES)),
             lit_mask: shape
                 .lit_mask
                 .then(|| io.contribute("lit_mask", LIT_MASK, Access::ColorAttachment)),

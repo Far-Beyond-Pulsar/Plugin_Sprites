@@ -90,8 +90,7 @@ struct CullUniforms {
 /// and depth-sorts the survivors, entirely on the GPU. See the module doc
 /// comment for the full design.
 /// The overlay's sprite rows (80 bytes each), what an unconfigured culler reads.
-pub const SPRITE_INSTANCE_ROWS: BufferContract<[u32; 20]> =
-    BufferContract::new("sprite_instances");
+pub const SPRITE_INSTANCE_ROWS: BufferContract<[u32; 20]> = BufferContract::new("sprite_instances");
 
 /// The view rectangle a host sets on a culler a graph owns.
 #[derive(Clone, Default)]

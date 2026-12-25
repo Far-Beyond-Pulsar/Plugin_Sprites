@@ -160,7 +160,8 @@ pub fn register_sprite2d_columns(store: &mut SceneGpuStore, device: &std::sync::
 
 // The join reads rows of these sizes.
 const _: () = assert!(
-    size_of::<Sprite2DSourceRow>() as u64 == helio_pass_sprite_batch::scene_rows::SPRITE_SOURCE_ROW_BYTES
+    size_of::<Sprite2DSourceRow>() as u64
+        == helio_pass_sprite_batch::scene_rows::SPRITE_SOURCE_ROW_BYTES
 );
 
 #[cfg(test)]

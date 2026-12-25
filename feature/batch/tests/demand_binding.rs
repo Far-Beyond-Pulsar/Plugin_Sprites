@@ -11,8 +11,14 @@ use helio_pass_sprite_batch::scene_overlay_source;
 
 fn tiers() -> [MaterialBindingConfig; 2] {
     [
-        MaterialBindingConfig { mode: MaterialBindingMode::BindingArray, max_textures: 4 },
-        MaterialBindingConfig { mode: MaterialBindingMode::Expanded, max_textures: 4 },
+        MaterialBindingConfig {
+            mode: MaterialBindingMode::BindingArray,
+            max_textures: 4,
+        },
+        MaterialBindingConfig {
+            mode: MaterialBindingMode::Expanded,
+            max_textures: 4,
+        },
     ]
 }
 
@@ -41,11 +47,17 @@ fn the_feedback_program_declares_the_demand_buffer_where_the_layout_binds_it() {
     let [bindless, expanded] = tiers();
     // As declared (the binding-array form).
     let written = bindless.lower_scene_texture_table(source);
-    assert_eq!(declared_demand_binding(&written), Some((1, bindless.demand_binding(0))));
+    assert_eq!(
+        declared_demand_binding(&written),
+        Some((1, bindless.demand_binding(0)))
+    );
     // Lowered for the expanded table, the declaration moves with the layout.
     for config in tiers() {
         let program = scene_overlay_source(config, ProgramRole::Feedback);
-        assert_eq!(declared_demand_binding(&program), Some((1, config.demand_binding(0))));
+        assert_eq!(
+            declared_demand_binding(&program),
+            Some((1, config.demand_binding(0)))
+        );
     }
     assert_eq!(expanded.demand_binding(0), expanded.binding_count());
 }
@@ -65,7 +77,10 @@ fn both_programs_validate_in_both_tiers() {
     for config in tiers() {
         for role in [ProgramRole::Shading, ProgramRole::Feedback] {
             let program = scene_overlay_source(config, role);
-            let module = validate(&format!("sprite scene {role:?} {:?}", config.mode), &program);
+            let module = validate(
+                &format!("sprite scene {role:?} {:?}", config.mode),
+                &program,
+            );
             let fragments: Vec<_> = module
                 .entry_points
                 .iter()
@@ -74,7 +89,10 @@ fn both_programs_validate_in_both_tiers() {
             // Both entries are in both programs; the feedback one has no output.
             let feedback = fragments.iter().find(|entry| entry.name == "fs_feedback");
             let feedback = feedback.expect("fs_feedback");
-            assert!(feedback.function.result.is_none(), "the feedback entry writes nothing");
+            assert!(
+                feedback.function.result.is_none(),
+                "the feedback entry writes nothing"
+            );
             // The lit-mask entry is in both programs too.
             assert!(fragments.iter().any(|entry| entry.name == "fs_lit_mask"));
             let main = fragments.iter().find(|entry| entry.name == "fs_main");

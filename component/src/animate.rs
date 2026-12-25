@@ -2,7 +2,7 @@
 //! `atlas_frame` at its `frames_per_second`, in the editor and in play, so a
 //! sheet of frames (a bat, a torch, a coin) moves without a script.
 
-use pulsar_world_registry::{systems::COMPONENTS, System, SystemContext};
+use pulsar_world_registry::{System, SystemContext, systems::COMPONENTS};
 
 use crate::Sprite2DComponent;
 
@@ -39,7 +39,12 @@ fn run(ctx: &mut SystemContext<'_>) {
             } else {
                 sprite.atlas_columns.max(1) * sprite.atlas_rows.max(1)
             };
-            let frame = frame_at(seconds, sprite.frames_per_second, count, sprite.frame_offset);
+            let frame = frame_at(
+                seconds,
+                sprite.frames_per_second,
+                count,
+                sprite.frame_offset,
+            );
             (frame != sprite.atlas_frame).then_some((entity, frame))
         })
         .collect();

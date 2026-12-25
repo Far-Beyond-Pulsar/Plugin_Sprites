@@ -239,7 +239,9 @@ fn a_disabled_plugin_has_no_nodes_and_a_graph_naming_one_says_so() {
     pulsar_plugins::deactivate();
     let with_plugin = registry();
     let mut asset = asset_of(&with_plugin);
-    asset.nodes.push(NodeInstance::new("extra", "helio.pass.sprite_overlay"));
+    asset
+        .nodes
+        .push(NodeInstance::new("extra", "helio.pass.sprite_overlay"));
 
     pulsar_plugins::activate(&pulsar_plugins::resolve(
         pulsar_plugins::installed(),
@@ -322,7 +324,11 @@ fn the_2d_pipeline_notes_sprite_texture_demand() {
     };
     let canvas = ids(helio_presets::Preset::Canvas2D);
     // The lit mask follows the world it reads the culling of.
-    for node in ["sprite2d_lit_mask", "sprite2d_feedback", "sprite2d_overlay_feedback"] {
+    for node in [
+        "sprite2d_lit_mask",
+        "sprite2d_feedback",
+        "sprite2d_overlay_feedback",
+    ] {
         assert!(canvas.iter().any(|id| id == node), "{node}: {canvas:?}");
         for preset in helio_presets::Preset::ALL {
             let nodes = ids(preset);

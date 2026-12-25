@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use helio_core::RenderGraph;
-use helio_pass_sprite_batch::{SpriteBatchPass, SpriteHandle, SpriteInstance, SpriteControl};
+use helio_pass_sprite_batch::{SpriteBatchPass, SpriteControl, SpriteHandle, SpriteInstance};
 use helio_pass_sprite_cull::SpriteCullPass;
 
 mod common;
