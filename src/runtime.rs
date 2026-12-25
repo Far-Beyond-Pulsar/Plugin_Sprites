@@ -53,8 +53,8 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         // What a ray meets of a sprite is where its image is drawn. A server
         // holds no image: a sprite is its box there.
         #[cfg(feature = "gpu")]
-        hit: Some(|world, object, origin, direction| {
-            sprites_component::pick::sprite2d_hit(world, object, origin, direction)
+        hit: Some(|world, object, ray| {
+            sprites_component::pick::sprite2d_hit(world, object, ray.origin, ray.direction)
                 .map(engine_backend::scene::pick::RayTest::Done)
         }),
         #[cfg(not(feature = "gpu"))]
