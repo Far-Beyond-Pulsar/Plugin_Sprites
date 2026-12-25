@@ -38,7 +38,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use helio_core::RenderGraph;
-use helio_pass_sprite_batch::{SpriteControl, SpriteBatchPass, SpriteInstance};
+use helio_pass_sprite_batch::{SpriteBatchPass, SpriteControl, SpriteInstance};
 use helio_pass_sprite_cull::{CullViewControl, SpriteCullPass};
 use helio_pass_sprite_simulate::SpriteSimulatePass;
 

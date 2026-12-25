@@ -98,7 +98,9 @@ impl Sprite2DComponent {
     fn drawn_at(&self, point: glam::Vec2) -> Option<bool> {
         let image = self
             .image
-            .image_for(helio_component::texture_assets::texture_asset_id_of(&self.texture))?;
+            .image_for(helio_component::texture_assets::texture_asset_id_of(
+                &self.texture,
+            ))?;
         let mask = mask_of(image.source())?;
         let [cx, cy] = self.pivot_offset();
         let (width, height) = (self.width.max(0.0), self.height.max(0.0));

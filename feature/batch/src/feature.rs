@@ -7,9 +7,7 @@ use helio_frame_api::{FrameNode, Phase, Slot};
 use helio_pass_sprite_cull::{CullPorts, SpriteCullPass};
 
 pub use crate::background::WORLD_BACKGROUND;
-use crate::{
-    BatchPorts, BatchShape, SelectionPorts, SharedCulling, SpriteBatchPass, SpriteLayer,
-};
+use crate::{BatchPorts, BatchShape, SelectionPorts, SharedCulling, SpriteBatchPass, SpriteLayer};
 
 /// Most sprites the overlay draws at once, unless the host says otherwise
 /// ([`crate::SpriteSettings`]).
@@ -31,8 +29,14 @@ const TABLE: BatchShape = BatchShape {
     lit_mask: false,
     depth: false,
 };
-const WORLD: BatchShape = BatchShape { grid: true, ..TABLE };
-const FEEDBACK: BatchShape = BatchShape { depth: true, ..TABLE };
+const WORLD: BatchShape = BatchShape {
+    grid: true,
+    ..TABLE
+};
+const FEEDBACK: BatchShape = BatchShape {
+    depth: true,
+    ..TABLE
+};
 const LIT_MASK: BatchShape = BatchShape {
     lit_mask: true,
     ..TABLE

@@ -143,8 +143,7 @@ impl WorldGrid {
             ctx.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&now));
             self.written = Some(now);
         }
-        if self.settings.as_ref().map(|(epoch, _)| *epoch) != published.as_ref().map(|h| h.epoch)
-        {
+        if self.settings.as_ref().map(|(epoch, _)| *epoch) != published.as_ref().map(|h| h.epoch) {
             self.settings = published.map(|h| (h.epoch, h.buffer));
             self.bind_group = None;
         }
