@@ -19,6 +19,7 @@ draw phases and api crates.
 
 | Crate | Path | What |
 |---|---|---|
+| `sprites_api` | `api/` | What other plugins use of a sprite every frame, without this plugin's crates: its picture, how the picture is divided and the frame that shows (`Sprite`) |
 | `sprites_component` | `component/` | 2D sprites (pulsar.sprites): the sprite component, its rows, image binding and scene rows, and the plugin's Helio feature set |
 | `sprites_plugin` | `.` | Sprites (`pulsar.sprites`): the plugin's root crate, the one place it registers everything it contributes (runtime registrations always, the editor's with `editor`) |
 | `sprites_editor` | `editor/` | Sprites (pulsar.sprites): the editor crate -- the level editor's sprite quick-add, over the plugin's component crate |

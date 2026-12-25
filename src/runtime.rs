@@ -93,6 +93,13 @@ mod tests {
         );
     }
 
+    /// What other plugins use of a sprite is there, with the types they were
+    /// told.
+    #[test]
+    fn the_sprite_api_resolves() {
+        assert!(sprites_api::Sprite::resolve().is_some());
+    }
+
     /// Every registration of the plugin names this root, so it resolves to
     /// the plugin's id.
     #[test]

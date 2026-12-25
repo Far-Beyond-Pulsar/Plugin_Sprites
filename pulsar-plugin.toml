@@ -8,6 +8,8 @@ description = "2D sprites drawn over the scene: their component, rows, image bin
 enabled_by_default = true
 provides = [
   { id = "pulsar.sprites.rows", kind = "buffer", members = ["sprite_instances", "sprite2d_instances", "world2d_rows"] },
+  # The picture a sprite shows, for whoever plays one.
+  { id = "pulsar.sprites.api", kind = "api", members = ["sprites_api"], version = 1 },
 ]
 # Optional: sprite materials bind through the materials' api when present.
 requires = [

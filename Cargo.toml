@@ -48,6 +48,8 @@ helio = { workspace = true, optional = true }
 ui_level_editor = { workspace = true, optional = true }
 
 [dev-dependencies]
+# What others use of a sprite resolves (`runtime.rs`).
+sprites_api = { workspace = true }
 # The moved tests: images as world assets, a new device gets every bound
 # asset again (GPU; with a mesh, the meshes' component crate), the join
 # places sprites by their owners (GPU).
