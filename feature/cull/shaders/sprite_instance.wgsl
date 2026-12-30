@@ -15,4 +15,5 @@ struct SpriteInstance {
     atlas_layer: u32,       // atlas layer, or the scene's texture slot
     camera_follow: f32,     // share of the 2D camera's position the sprite follows (0: fixed in the world; 1: fixed on screen)
     canvas_class: u32,      // canvas lit-mask class word (`helio_frame_api::canvas::class_word`)
+    tilemap: u32,           // non-zero: a tilemap, whose cells the scene shader reads by the row's number
 }

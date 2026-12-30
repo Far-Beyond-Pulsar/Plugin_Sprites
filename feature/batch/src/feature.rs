@@ -107,6 +107,8 @@ impl Feature for SpriteFeature {
         registrar.consumes(crate::SPRITE_INSTANCES);
         registrar.consumes(crate::SPRITE2D_INSTANCES);
         registrar.consumes(crate::WORLD2D_SETTINGS);
+        registrar.consumes(crate::TILEMAP_TILES);
+        registrar.consumes(crate::TILEMAP_TILE_RANGES);
         registrar.consumes(helio_frame_api::canvas::MASK_USERS);
         registrar.consumes(helio_frame_api::selection::OBJECT_SELECTED);
         registrar.consumes(helio_frame_api::selection::OBJECT_REMOTE_SELECTED);

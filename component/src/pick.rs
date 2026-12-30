@@ -158,6 +158,18 @@ pub fn sprite2d_hit(
             None => return None,
         }
     }
+    // A tilemap is met where a cell is painted.
+    for (_, tilemap) in enabled_components_of::<crate::Tilemap2DComponent>(world, object) {
+        any = true;
+        let painted = tilemap
+            .cell_at(point.x, point.y)
+            .is_some_and(|(x, y)| tilemap.map.get(x, y) != 0);
+        if painted {
+            let front = (tilemap.sort_key() / 20_000.0).tanh() * 0.04;
+            let hit = t - front;
+            nearest = Some(nearest.map_or(hit, |held: f32| held.min(hit)));
+        }
+    }
     any.then_some(nearest)
 }
 

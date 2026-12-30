@@ -88,6 +88,7 @@ pub fn register_columns(store: &mut SceneGpuStore, device: &std::sync::Arc<wgpu:
     // The join places them as the sprite overlay's rows.
     SpriteSourceRow::register_gpu_columns_growable(store, 64, device);
     register_sprite2d_columns(store, device);
+    register_tilemap_columns(store, device);
     register_world2d_columns(store, device);
 }
 

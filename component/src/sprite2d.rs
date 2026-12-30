@@ -173,32 +173,35 @@ impl Sprite2DComponent {
 #[world_component]
 impl Sprite2DComponent {}
 
-/// The box around `object`'s enabled 2D sprites in its local space, which the
-/// viewport picks, frames and box-selects by: each sprite's quad (its size
-/// about its pivot) and a thin slab in Z, so a ray along the 2D view's axis
-/// meets it. `None` without a sprite.
+/// The box around `object`'s enabled 2D sprites and tilemaps in its local
+/// space, which the viewport picks, frames and box-selects by: each sprite's
+/// quad (its size about its pivot), each tilemap's painted chunks, and a thin
+/// slab in Z, so a ray along the 2D view's axis meets it. `None` without one.
 pub fn sprite2d_local_bounds(
     world: &pulsar_scenedb::World,
     object: pulsar_scenedb::Entity,
 ) -> Option<(glam::Vec3, glam::Vec3)> {
     use pulsar_world_registry::pulsar_scene_model::attachments::enabled_components_of;
-    let mut local: Option<(glam::Vec3, glam::Vec3)> = None;
-    for (_, sprite) in enabled_components_of::<Sprite2DComponent>(world, object) {
-        let [cx, cy] = sprite.pivot_offset();
-        let (hx, hy) = (sprite.width.max(0.0) * 0.5, sprite.height.max(0.0) * 0.5);
-        if !(hx > 0.0 && hy > 0.0) {
-            continue;
-        }
-        let (min, max) = (
-            glam::Vec3::new(cx - hx, cy - hy, -SLAB),
-            glam::Vec3::new(cx + hx, cy + hy, SLAB),
-        );
-        local = Some(match local {
-            Some((lo, hi)) => (lo.min(min), hi.max(max)),
-            None => (min, max),
+    let sprites = enabled_components_of::<Sprite2DComponent>(world, object)
+        .into_iter()
+        .filter_map(|(_, sprite)| {
+            let [cx, cy] = sprite.pivot_offset();
+            let (hx, hy) = (sprite.width.max(0.0) * 0.5, sprite.height.max(0.0) * 0.5);
+            (hx > 0.0 && hy > 0.0).then(|| ([cx - hx, cy - hy], [cx + hx, cy + hy]))
         });
-    }
-    local
+    let tilemaps = enabled_components_of::<crate::Tilemap2DComponent>(world, object)
+        .into_iter()
+        .filter_map(|(_, tilemap)| tilemap.local_rect());
+    sprites.chain(tilemaps).fold(None, |held, (min, max)| {
+        let (min, max) = (
+            glam::Vec3::new(min[0], min[1], -SLAB),
+            glam::Vec3::new(max[0], max[1], SLAB),
+        );
+        Some(match held {
+            Some((lo, hi)) => (min.min(lo), max.max(hi)),
+            None => (min, max),
+        })
+    })
 }
 
 /// Half the thickness of a 2D object's pick box in Z, world units.

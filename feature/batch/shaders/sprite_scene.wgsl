@@ -22,6 +22,9 @@ struct SpriteCamera {
 
 @group(0) @binding(3) var<storage, read> instances: array<SpriteInstance>;
 @group(0) @binding(4) var<storage, read> draw_order: array<u32>;
+// Tilemaps: every map's words, and each row's `(offset, length)` in them.
+@group(0) @binding(5) var<storage, read> tilemap_words: array<u32>;
+@group(0) @binding(6) var<storage, read> tilemap_ranges: array<vec2<u32>>;
 
 //!declare scene_texture_table(1, 0)
 // The feedback pass's (`SpriteBatchPass::scene_feedback`; the shading program
@@ -43,6 +46,8 @@ struct VOut {
     @location(2) @interpolate(flat) texture: u32,
     // The lit-mask class word (`fs_lit_mask` alone reads it).
     @location(3) @interpolate(flat) canvas_class: u32,
+    // A tilemap's row plus one; 0 for a sprite.
+    @location(4) @interpolate(flat) tilemap: u32,
 }
 
 @vertex
@@ -69,6 +74,7 @@ fn vs_main(v: VertexIn, @builtin(instance_index) instance_index: u32) -> VOut {
     out.color = inst.color;
     out.texture = inst.atlas_layer;
     out.canvas_class = inst.canvas_class;
+    out.tilemap = select(0u, draw_order[instance_index] + 1u, inst.tilemap != 0u);
     return out;
 }
 
@@ -76,13 +82,92 @@ fn sample_sprite_texture(texture_index: u32, uv: vec2<f32>) -> vec4<f32> {
     return scene_texture_sample_level(texture_index, uv, 0.0);
 }
 
+// ── Tilemaps ────────────────────────────────────────────────────────────────
+//
+// A tilemap is one quad over its painted chunks. Its words: a header of eight
+// (chunks across, chunks up, tiles across the image, tiles in it, the tile
+// size `w | h << 16`, `margin | spacing << 16`, the image size `w | h << 16`,
+// zero), a table of one word per chunk (its offset from the map's first word,
+// or 0 for none), then each chunk's 32 x 32 cells, two to a word, rows from
+// the bottom. A cell is the tile's number plus one (0: empty) with the flip
+// flags in its top two bits.
+
+const TILEMAP_HEADER: u32 = 8u;
+const TILEMAP_CHUNK: u32 = 32u;
+
+fn unpack_pair(word: u32) -> vec2<f32> {
+    return vec2<f32>(f32(word & 0xffffu), f32(word >> 16u));
+}
+
+// The point of the tile set image the cell under `quad_uv` shows; `w` 0 where
+// there is no tile.
+fn tilemap_image_uv(row: u32, quad_uv: vec2<f32>) -> vec4<f32> {
+    let none = vec4<f32>(0.0);
+    if row >= arrayLength(&tilemap_ranges) {
+        return none;
+    }
+    let range = tilemap_ranges[row];
+    let base = range.x;
+    if range.y < TILEMAP_HEADER {
+        return none;
+    }
+    let chunks = vec2<u32>(tilemap_words[base], tilemap_words[base + 1u]);
+    let cells = chunks * TILEMAP_CHUNK;
+    // Cells count up from the lower left; the quad's `v` runs down.
+    let at = vec2<f32>(quad_uv.x, 1.0 - quad_uv.y) * vec2<f32>(cells);
+    let cell = min(vec2<u32>(max(at, vec2<f32>(0.0))), max(cells, vec2<u32>(1u)) - 1u);
+    let chunk = cell / TILEMAP_CHUNK;
+    let offset = tilemap_words[base + TILEMAP_HEADER + chunk.y * chunks.x + chunk.x];
+    if offset == 0u {
+        return none;
+    }
+    let local = cell % TILEMAP_CHUNK;
+    let index = local.y * TILEMAP_CHUNK + local.x;
+    let value = (tilemap_words[base + offset + index / 2u] >> (16u * (index & 1u))) & 0xffffu;
+    let number = value & 0x3fffu;
+    let columns = tilemap_words[base + 2u];
+    if number == 0u || number > tilemap_words[base + 3u] || columns == 0u {
+        return none;
+    }
+    let tile = number - 1u;
+    // Where in the tile, `v` down as the image's.
+    var inside = clamp(at - vec2<f32>(cell), vec2<f32>(0.0), vec2<f32>(1.0));
+    inside.y = 1.0 - inside.y;
+    if (value & 0x8000u) != 0u {
+        inside.x = 1.0 - inside.x;
+    }
+    if (value & 0x4000u) != 0u {
+        inside.y = 1.0 - inside.y;
+    }
+    let size = unpack_pair(tilemap_words[base + 4u]);
+    let spacing = unpack_pair(tilemap_words[base + 5u]);
+    let image = unpack_pair(tilemap_words[base + 6u]);
+    let corner = vec2<f32>(spacing.x)
+        + vec2<f32>(f32(tile % columns), f32(tile / columns)) * (size + vec2<f32>(spacing.y));
+    // Half a texel in from the edges, so filtering never reads a neighbour.
+    let texel = corner + clamp(inside * size, vec2<f32>(0.5), size - vec2<f32>(0.5));
+    return vec4<f32>(texel / image, 0.0, 1.0);
+}
+
+// What the sprite or tilemap shows at this pixel, before the tint.
+fn sprite_texel(in: VOut) -> vec4<f32> {
+    var uv = in.uv;
+    if in.tilemap != 0u {
+        let cell = tilemap_image_uv(in.tilemap - 1u, in.uv);
+        if cell.w == 0.0 {
+            return vec4<f32>(0.0);
+        }
+        uv = cell.xy;
+    }
+    if in.texture == NO_TEXTURE {
+        return vec4<f32>(1.0);
+    }
+    return sample_sprite_texture(in.texture, uv);
+}
+
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    var texel = vec4<f32>(1.0);
-    if in.texture != NO_TEXTURE {
-        texel = sample_sprite_texture(in.texture, in.uv);
-    }
-    let c = texel * in.color;
+    let c = sprite_texel(in) * in.color;
     if c.a < 0.001 {
         discard;
     }
@@ -94,10 +179,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
 // edge is lit in proportion (`canvas_mask.wgsl`).
 @fragment
 fn fs_lit_mask(in: VOut) -> @location(0) vec4<f32> {
-    var coverage = in.color.a;
-    if in.texture != NO_TEXTURE {
-        coverage *= sample_sprite_texture(in.texture, in.uv).a;
-    }
+    let coverage = in.color.a * sprite_texel(in).a;
     if coverage < 0.001 {
         discard;
     }

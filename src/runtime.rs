@@ -17,6 +17,38 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         });
     p.components()
         .class::<sprites_component::World2DComponent>(ClassSpec::default());
+    p.components()
+        .class::<sprites_component::Tilemap2DComponent>(ClassSpec::default());
+
+    // Tile set files load on a SceneDB worker with their images, and ship
+    // with a game that names them, their image too.
+    sprites_component::register_tile_set_binding();
+    p.add(helio_component::asset_component::AssetLoaderRegistration {
+        origin: p.origin(),
+        kind: sprites_component::TILE_SET_ASSET_KIND,
+        load: sprites_component::load,
+        size: Some(sprites_component::payload_size),
+        #[cfg(feature = "gpu")]
+        compose: Some(helio_component::asset_component::AssetCompose {
+            dependencies: sprites_component::tile_set_dependencies,
+            compose: sprites_component::compose_tile_set,
+        }),
+        #[cfg(not(feature = "gpu"))]
+        compose: None,
+    });
+    p.add(pulsar_content::PathFileReader {
+        origin: p.origin(),
+        extension: sprites_component::TILE_SET_EXTENSION,
+        needs: |bytes| {
+            std::str::from_utf8(bytes)
+                .ok()
+                .and_then(|text| sprites_component::TileSet::from_json(text).ok())
+                .map(|set| set.image)
+                .filter(|image| !image.is_empty())
+                .into_iter()
+                .collect()
+        },
+    });
 
     // What a new component's texture choice starts as: the project's.
     p.add(pulsar_settings::project::ProjectSettingsRegistration {
@@ -67,6 +99,17 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         hit: None,
         triangles: None,
         sub_objects: None,
+    });
+
+    // A tilemap's solid tiles, for whatever simulates 2D collisions.
+    p.add(engine_backend::scene::solid_cells::SolidCellsRegistration {
+        origin: p.origin(),
+        name: "sprites.tilemap",
+        revision: sprites_component::owner_solid_revision,
+        cells: |world, owner| {
+            sprites_component::owner_solid_cells(world, owner)
+                .map(|(cell, cells)| engine_backend::scene::solid_cells::SolidCells { cell, cells })
+        },
     });
 
     #[cfg(feature = "gpu")]

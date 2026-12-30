@@ -1,8 +1,10 @@
 //! What the sprites plugin registers for the editor (the `editor` feature):
 //! its level editor entries.
 
-use sprites_editor::{labels, level_editor, level2d};
-use ui_level_editor::extend::{CreateEntry, LevelComponentSection, LevelKindRegistration};
+use sprites_editor::{labels, level_editor, level2d, tile_paint, tile_set_editor};
+use ui_level_editor::extend::{
+    CreateEntry, LevelComponentSection, LevelKindRegistration, ToolModeRegistration,
+};
 
 /// Everything the sprites plugin registers for the editor.
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
@@ -48,6 +50,30 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         offered: None,
         order: 501,
         create: level_editor::create_default_sprite2d,
+    });
+
+    // A tilemap, the mode that paints it and the editor of the tile sets it
+    // is painted with.
+    p.add(CreateEntry {
+        origin: p.origin(),
+        id: "tilemap2d",
+        menu_label: Some(level_editor::tilemap2d_menu_label),
+        environment_label: None,
+        quick_add: None,
+        offered: None,
+        order: 502,
+        create: level_editor::create_tilemap2d,
+    });
+    p.add(ToolModeRegistration {
+        origin: p.origin(),
+        id: "sprites.tile_paint",
+        order: 16,
+        make: || Box::new(tile_paint::TilePaintMode),
+    });
+    p.add(plugin_manager::PluginEditorProvider {
+        origin: p.origin(),
+        id: tile_set_editor::TILE_SET_PROVIDER_ID,
+        create: tile_set_editor::TileSetEditorProvider::create,
     });
 
     // World Settings' 2D World section (2D levels only): the level's

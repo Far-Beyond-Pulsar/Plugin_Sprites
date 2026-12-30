@@ -40,6 +40,17 @@ target_contract = ".agents/2D_PLAN.md"
 test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
 status = "verified"
 
+[[class]]
+name = "Tilemap2DComponent"
+category = "Rendering"
+world_registered = true
+own_gpu_columns = true
+owner = "sprites_component::tilemap"
+disposition = "keep: a 2D world's tilemap. It derives one sprite row over its painted chunks into sprite2d_sources and its cells into the tilemap2d_tiles pool; the sprite passes draw it as one sorted instance."
+target_contract = ".agents/2D_PLAN.md"
+test = "sprites_component::tilemap (unit tests of the rows and words)"
+status = "unverified"
+
 # ── GPU-bearing schemas ─────────────────────────────────────────
 
 [[schema]]
@@ -126,6 +137,34 @@ target_contract = ".agents/2D_PLAN.md"
 test = "plugins/vendor/sprites/tests/scene_rows.rs (the_2d_settings_row_is_packed_and_a_disabled_one_is_dropped)"
 status = "verified"
 
+[[schema]]
+type = "Tilemap2DComponent"
+path = "sprites_component::tilemap::Tilemap2DComponent"
+buffers = []
+clears_on_remove = true
+releases_var_len = false
+registered = false
+writer = "sprites_component::tilemap::rows::tilemap_dispatch writes Sprite2DSourceRow and TilemapWordsRow; tilemap_clear clears both"
+owner = "sprites_component::tilemap"
+disposition = "keep: manual GPU mirror and clear registrations dispatch to the derived rows, which own the GPU columns"
+target_contract = ".agents/2D_PLAN.md"
+test = "none: no named test covers this schema lifecycle row yet"
+status = "unverified"
+
+[[schema]]
+type = "TilemapWordsRow"
+path = "sprites_component::tilemap::rows::TilemapWordsRow"
+buffers = ["tilemap2d_tiles"]
+clears_on_remove = false
+releases_var_len = true
+registered = true
+writer = "sprites_component::tilemap::rows::tilemap_dispatch writes the derived row; tilemap_clear clears it"
+owner = "sprites_component::tilemap"
+disposition = "keep: a tilemap's cells, read by the 2D world's sprite shader"
+target_contract = ".agents/2D_PLAN.md"
+test = "sprites_component::tilemap::rows (the_words_are_a_header_a_chunk_table_and_two_cells_a_word)"
+status = "unverified"
+
 # ── GPU buffer keys ─────────────────────────────────────────────
 
 [[buffer]]
@@ -153,7 +192,7 @@ status = "verified"
 [[pass]]
 crate = "helio-pass-sprite-batch"
 in_default_graph = false
-reads = ["canvas_mask_users", "component_owners", "object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "world2d_rows"]
+reads = ["canvas_mask_users", "component_owners", "object_remote_selected", "object_selected", "sprite2d_instances", "sprite_instances", "tilemap2d_tiles", "tilemap2d_tiles::handles", "world2d_rows"]
 owner = "helio-presets"
 disposition = "keep: the default graphs' final 2D overlay after post-processing (cull + Z sort, then draw with its own orthographic camera); reads sprite_instances (joined from SpriteComponent, #1060) and records nothing while it holds no sprite"
 target_contract = "Phase 4; 09-component-structure-and-graph-boundary.md"
@@ -215,6 +254,26 @@ test = "none: no named test covers the 2D rows yet (#2312)"
 status = "unverified"
 
 [[buffer]]
+key = "tilemap2d_tiles"
+producers = ["TilemapWordsRow"]
+consumers = ["helio-pass-sprite-batch"]
+owner = "sprites_component"
+disposition = "keep: the tilemaps' cell pool"
+target_contract = ".agents/2D_PLAN.md"
+test = "sprites_component::tilemap::rows (the_words_are_a_header_a_chunk_table_and_two_cells_a_word)"
+status = "unverified"
+
+[[buffer]]
+key = "tilemap2d_tiles::handles"
+producers = []
+consumers = ["helio-pass-sprite-batch"]
+owner = "sprites_component TilemapWordsRow (interned pool handle table)"
+disposition = "keep: where a tilemap's cells start in the pool and how many there are, by its row"
+target_contract = ".agents/2D_PLAN.md"
+test = "sprites_component::tilemap::rows (the_words_are_a_header_a_chunk_table_and_two_cells_a_word)"
+status = "unverified"
+
+[[buffer]]
 key = "world2d_rows"
 producers = []
 consumers = ["helio-pass-sprite-batch"]
@@ -252,4 +311,14 @@ owner = "sprites editor (layers command)"
 disposition = "keep: the layers panel's undoable sorting-layer edit, through the editor's property write"
 target_contract = ".agents/2D_PLAN.md"
 test = "none: no test names this row"
+status = "unverified"
+
+[[site]]
+pattern = "asset-binding"
+file = "plugins/vendor/sprites/component/src/tilemap/mod.rs"
+count = 1
+owner = "plugins/vendor/sprites/component/src/tilemap/mod.rs"
+disposition = "keep: the tilemap's own tile set binding"
+target_contract = ".agents/2D_PLAN.md"
+test = "none: no named test covers this row yet"
 status = "unverified"
