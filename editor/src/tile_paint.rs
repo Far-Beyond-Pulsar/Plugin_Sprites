@@ -465,7 +465,7 @@ impl ToolMode for TilePaintMode {
     }
 
     fn icon(&self) -> ui::IconName {
-        ui::IconName::Map
+        ui::IconName::ViewGrid
     }
 
     fn description(&self) -> String {

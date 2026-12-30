@@ -35,7 +35,7 @@ pub fn tile_grid<V: 'static>(
     let zoom = (MAX_WIDTH / width).min(MAX_ZOOM);
     let [columns, rows] = set.grid(size);
     let theme = cx.theme();
-    let (accent, danger) = (theme.accent, theme.danger);
+    let (accent, danger) = (theme.primary, theme.danger);
     let mut grid = div()
         .relative()
         .w(px(width * zoom))

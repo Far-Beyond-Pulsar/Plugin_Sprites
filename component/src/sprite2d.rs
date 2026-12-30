@@ -182,13 +182,15 @@ pub fn sprite2d_local_bounds(
     object: pulsar_scenedb::Entity,
 ) -> Option<(glam::Vec3, glam::Vec3)> {
     use pulsar_world_registry::pulsar_scene_model::attachments::enabled_components_of;
-    let sprites =
-        enabled_components_of::<Sprite2DComponent>(world, object).filter_map(|(_, sprite)| {
+    let sprites = enabled_components_of::<Sprite2DComponent>(world, object)
+        .into_iter()
+        .filter_map(|(_, sprite)| {
             let [cx, cy] = sprite.pivot_offset();
             let (hx, hy) = (sprite.width.max(0.0) * 0.5, sprite.height.max(0.0) * 0.5);
             (hx > 0.0 && hy > 0.0).then(|| ([cx - hx, cy - hy], [cx + hx, cy + hy]))
         });
     let tilemaps = enabled_components_of::<crate::Tilemap2DComponent>(world, object)
+        .into_iter()
         .filter_map(|(_, tilemap)| tilemap.local_rect());
     sprites.chain(tilemaps).fold(None, |held, (min, max)| {
         let (min, max) = (

@@ -244,15 +244,18 @@ impl ExtensionCommand for LayerEdit {
                 match &change {
                     Change::Visible(id, visible) => objects::set_visible(&mut world, id, *visible),
                     Change::Locked(id, locked) => objects::set_locked(&mut world, id, *locked),
-                    Change::Layer(id, index, layer) => components::update_live_component_property(
-                        &mut world,
-                        id,
-                        class_of(&world, id, *index),
-                        *index,
-                        "sorting_layer",
-                        Box::new(*layer),
-                    )
-                    .is_ok(),
+                    Change::Layer(id, index, layer) => {
+                        let class = class_of(&world, id, *index);
+                        components::update_live_component_property(
+                            &mut world,
+                            id,
+                            class,
+                            *index,
+                            "sorting_layer",
+                            Box::new(*layer),
+                        )
+                        .is_ok()
+                    }
                 }
             };
             let id = change.object_id().to_string();

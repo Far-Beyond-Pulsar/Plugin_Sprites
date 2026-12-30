@@ -155,7 +155,7 @@ status = "unverified"
 type = "TilemapWordsRow"
 path = "sprites_component::tilemap::rows::TilemapWordsRow"
 buffers = ["tilemap2d_tiles"]
-clears_on_remove = true
+clears_on_remove = false
 releases_var_len = true
 registered = true
 writer = "sprites_component::tilemap::rows::tilemap_dispatch writes the derived row; tilemap_clear clears it"
@@ -259,6 +259,16 @@ producers = ["TilemapWordsRow"]
 consumers = ["helio-pass-sprite-batch"]
 owner = "sprites_component"
 disposition = "keep: the tilemaps' cell pool"
+target_contract = ".agents/2D_PLAN.md"
+test = "sprites_component::tilemap::rows (the_words_are_a_header_a_chunk_table_and_two_cells_a_word)"
+status = "unverified"
+
+[[buffer]]
+key = "tilemap2d_tiles::handles"
+producers = []
+consumers = ["helio-pass-sprite-batch"]
+owner = "sprites_component TilemapWordsRow (interned pool handle table)"
+disposition = "keep: where a tilemap's cells start in the pool and how many there are, by its row"
 target_contract = ".agents/2D_PLAN.md"
 test = "sprites_component::tilemap::rows (the_words_are_a_header_a_chunk_table_and_two_cells_a_word)"
 status = "unverified"

@@ -157,6 +157,7 @@ fn owner_tilemap(
 ) -> Option<&Tilemap2DComponent> {
     use pulsar_world_registry::pulsar_scene_model::attachments::enabled_components_of;
     enabled_components_of::<Tilemap2DComponent>(world, owner)
+        .into_iter()
         .map(|(_, tilemap)| tilemap)
         .find(|tilemap| tilemap.enabled)
 }

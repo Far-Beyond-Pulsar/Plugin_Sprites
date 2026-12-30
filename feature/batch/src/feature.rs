@@ -2,7 +2,7 @@
 //! scene's sprites over the final image, and its texture feedback pass.
 
 use helio_core::graph::ports::{Io, Ports};
-use helio_feature_api::{Feature, FeatureRegistrar, pass_node};
+use helio_feature_api::{pass_node, Feature, FeatureRegistrar};
 use helio_frame_api::{FrameNode, Phase, Slot};
 use helio_pass_sprite_cull::{CullPorts, SpriteCullPass};
 

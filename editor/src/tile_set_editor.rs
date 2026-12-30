@@ -6,20 +6,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{prelude::FluentBuilder as _, *};
+use gpui::*;
 use plugin_editor_api::file_types::{CookOutput, CookedFile};
 use plugin_editor_api::*;
 use plugin_manager::{BuiltinEditorProvider, EditorContext};
 use rust_i18n::t;
 use sprites_component::{TILE_SET_EXTENSION, TileSet, tile_set_file};
 use ui::{
-    ActiveTheme, Disableable, IconName, Sizable,
-    button::Button,
+    ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt as _,
+    button::{Button, ButtonVariants as _},
     dock::{Panel, PanelEvent, PanelView},
     h_flex,
     input::{InputEvent, InputState, TextInput},
     v_flex,
 };
+use ui_common::chrome;
 
 use crate::tile_grid::{TileMark, tile_grid};
 
@@ -30,7 +31,7 @@ const EDITOR_ID: &str = "tile-set-editor";
 const HISTORY: usize = 100;
 
 fn icon() -> IconName {
-    IconName::Map
+    IconName::ViewGrid
 }
 
 /// The file type's cook: the image is rewritten to where the package holds it
@@ -355,19 +356,22 @@ impl Render for TileSetEditor {
                     .child(div().flex_1().child(TextInput::new(field).small())),
             );
         }
-        fields = fields
+        fields = fields.child(
+            div()
+                .text_sm()
+                .text_color(muted)
+                .child(t!("Sprites.TileSet.SolidHint").to_string()),
+        );
+        let toolbar = chrome::toolbar(cx)
+            .child(div().text_base().font_semibold().child(self.name_text()))
+            .child(chrome::divider(cx))
             .child(
                 Button::new("tile-set-undo")
                     .label(t!("Sprites.TileSet.Undo").to_string())
                     .small()
+                    .ghost()
                     .disabled(self.history.is_empty())
                     .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("Sprites.TileSet.SolidHint").to_string()),
             );
 
         let grid = self.image_size.map(|size| {
@@ -391,17 +395,26 @@ impl Render for TileSetEditor {
             )
         });
 
+        let error = self.error.clone().map(|error| {
+            let danger = cx.theme().danger;
+            chrome::banner(danger)
+                .child(Icon::new(IconName::CircleX).text_color(danger))
+                .child(div().text_sm().child(error))
+        });
+
         v_flex()
-            .id("tile-set-editor")
             .size_full()
-            .overflow_scroll()
             .track_focus(&self.focus_handle)
-            .gap_2()
-            .p_3()
             .bg(cx.theme().background)
-            .when_some(self.error.clone(), |this, error| {
-                this.child(div().text_sm().text_color(cx.theme().danger).child(error))
-            })
-            .child(h_flex().gap_4().items_start().child(fields).children(grid))
+            .child(toolbar)
+            .children(error)
+            .child(
+                v_flex()
+                    .id("tile-set-editor")
+                    .flex_1()
+                    .overflow_scroll()
+                    .p_3()
+                    .child(h_flex().gap_4().items_start().child(fields).children(grid)),
+            )
     }
 }

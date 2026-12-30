@@ -18,6 +18,8 @@ rust-i18n = { workspace = true }
 # (`ui_level_editor::extend`).
 ui_level_editor = { workspace = true }
 ui = { workspace = true }
+# The panel pieces and sizes of the editor's design system.
+ui_common = { workspace = true }
 engine_backend = { workspace = true }
 # The starter camera of a new 2D level is the engine's own camera component,
 # serialized from the class so the file's schema is the class's.

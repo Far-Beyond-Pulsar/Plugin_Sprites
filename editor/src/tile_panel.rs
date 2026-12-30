@@ -7,10 +7,11 @@ use gpui::*;
 use rust_i18n::t;
 use sprites_component::{Tilemap2DComponent, tile_set_file};
 use ui::{
-    ActiveTheme, Selectable, Sizable,
+    ActiveTheme, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
+use ui_common::chrome;
 use ui_level_editor::LevelEditorState;
 
 use crate::tile_grid::{TileMark, tile_grid};
@@ -93,12 +94,8 @@ impl TilePalettePanel {
             }))
     }
 
-    fn note(text: String, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(text)
-            .into_any_element()
+    fn empty(title: String, next: String, cx: &mut Context<Self>) -> AnyElement {
+        chrome::empty_state(IconName::ViewGrid, title, next, cx).into_any_element()
     }
 
     /// The selected tilemap's tiles, or why there are none to show.
@@ -118,13 +115,22 @@ impl TilePalettePanel {
             })
         };
         let Some((path, shown)) = held else {
-            return Self::note(t!("Sprites.TilePaint.NoTilemap").to_string(), cx);
+            return Self::empty(
+                t!("Sprites.TilePaint.NoTilemapTitle").to_string(),
+                t!("Sprites.TilePaint.NoTilemap").to_string(),
+                cx,
+            );
         };
         if path.is_empty() {
-            return Self::note(t!("Sprites.TilePaint.NoTileSet").to_string(), cx);
+            return Self::empty(
+                t!("Sprites.TilePaint.NoTileSetTitle").to_string(),
+                t!("Sprites.TilePaint.NoTileSet").to_string(),
+                cx,
+            );
         }
         let Some((set, Some(size))) = shown else {
-            return Self::note(t!("Sprites.TilePaint.Loading", path = path).to_string(), cx);
+            let loading = t!("Sprites.TilePaint.Loading", path = path).to_string();
+            return Self::empty(loading, String::new(), cx);
         };
         let state = self.state.clone();
         let solid = set.solid.clone();
@@ -194,15 +200,17 @@ impl Render for TilePalettePanel {
                 cx,
             ));
         v_flex()
-            .id("tile-palette")
             .size_full()
-            .overflow_scroll()
-            .gap_2()
-            .p_2()
             .bg(cx.theme().background)
-            .child(tools)
-            .child(flips)
-            .child(self.palette(brush.tile, cx))
+            .child(chrome::stacked_header(cx).child(tools).child(flips))
+            .child(
+                v_flex()
+                    .id("tile-palette")
+                    .flex_1()
+                    .overflow_scroll()
+                    .p_3()
+                    .child(self.palette(brush.tile, cx)),
+            )
     }
 }
 
