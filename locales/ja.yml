@@ -7,3 +7,8 @@
 "Sort": "ソート"
 "Sprite": "スプライト"
 "Sprite 2D": "2Dスプライト"
+"Sprite Sorting Layers": "スプライトのソートレイヤー"
+"The names of the 2D world's sorting layers": "2Dワールドのソートレイヤーの名前"
+"Sorting layers as Name=number, comma-separated. A higher number draws in front": "ソートレイヤーを「名前=番号」の形式でカンマ区切りで指定します。番号が大きいほど手前に描画されます"
+"Sorting Layers": "ソートレイヤー"
+"Sorting": "ソート"

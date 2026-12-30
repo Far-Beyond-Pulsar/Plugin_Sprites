@@ -7,3 +7,8 @@
 "Sort": "Sortierung"
 "Sprite": "Sprite"
 "Sprite 2D": "2D-Sprite"
+"Sprite Sorting Layers": "Sortierebenen für Sprites"
+"The names of the 2D world's sorting layers": "Die Namen der Sortierebenen der 2D-Welt"
+"Sorting layers as Name=number, comma-separated. A higher number draws in front": "Sortierebenen als Name=Zahl, durch Kommas getrennt. Eine höhere Zahl wird weiter vorne gezeichnet"
+"Sorting Layers": "Sortierebenen"
+"Sorting": "Sortierung"

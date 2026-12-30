@@ -7,3 +7,8 @@
 "Sort": "Sort"
 "Sprite": "Sprite"
 "Sprite 2D": "Sprite 2D"
+"Sprite Sorting Layers": "Sprite Sorting Layers"
+"The names of the 2D world's sorting layers": "The names of the 2D world's sorting layers"
+"Sorting layers as Name=number, comma-separated. A higher number draws in front": "Sorting layers as Name=number, comma-separated. A higher number draws in front"
+"Sorting Layers": "Sorting Layers"
+"Sorting": "Sorting"
