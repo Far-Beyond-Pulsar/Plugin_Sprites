@@ -23,6 +23,7 @@ pub use rows::*;
 
 pub mod animate;
 pub mod component;
+mod script;
 #[cfg(feature = "gpu")]
 pub mod pick;
 pub mod sprite2d;
