@@ -24,6 +24,12 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         name: "sprites.textures_settings",
         register: sprites_component::register_texture_settings,
     });
+    // The names of the 2D world's sorting layers.
+    p.add(pulsar_settings::project::ProjectSettingsRegistration {
+        origin: p.origin(),
+        name: "sprites.sorting_layer_settings",
+        register: sprites_component::register_sorting_layer_settings,
+    });
     p.add(helio_component::asset_component::NewComponentRegistration {
         origin: p.origin(),
         class_name: sprites_component::SPRITE_CLASS_NAME,

@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "2D 世界精灵"
 Sprites.Layers.Title: "图层"
 Sprites.Layers.Row: "图层 %{number}（%{count}）"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "显示或隐藏图层"
 Sprites.Layers.ToggleLocked: "锁定或解锁图层"
 Sprites.Layers.Forward: "绘制得更靠前"

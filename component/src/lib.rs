@@ -25,10 +25,12 @@ pub mod animate;
 pub mod component;
 #[cfg(feature = "gpu")]
 pub mod pick;
+pub mod sorting_layers;
 pub mod sprite2d;
 pub mod world2d;
 
 pub use component::*;
+pub use sorting_layers::*;
 pub use sprite2d::*;
 pub use world2d::*;
 

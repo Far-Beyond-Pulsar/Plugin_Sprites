@@ -1,12 +1,15 @@
 //! The layers panel of a 2D level: its sorting layers, front first, each with
 //! show/hide, lock, move up and down, and "move the selection here"; a new
-//! layer takes the selection in front of the others. Every button is one undo
+//! layer takes the selection in front of the others. The project's named layers
+//! show their names and are listed even when empty; their order is the
+//! project's, so they do not move up or down here. Every button is one undo
 //! step (see [`crate::layers`]).
 
 use std::sync::Arc;
 
 use gpui::*;
 use rust_i18n::t;
+use sprites_component::project_sorting_layers;
 use ui::{
     ActiveTheme, Disableable, IconName, Sizable,
     button::{Button, ButtonVariants as _},
@@ -90,10 +93,12 @@ impl LayersPanel {
             }))
     }
 
-    /// `above` and `below` are the neighbouring layers' numbers.
+    /// `above` and `below` are the neighbouring layers' numbers, when the
+    /// layer may change places with them.
     fn row(
         &self,
         layer: Layer,
+        name: Option<&str>,
         above: Option<i32>,
         below: Option<i32>,
         selected: &[String],
@@ -119,7 +124,7 @@ impl LayersPanel {
                 id("visible"),
                 eye,
                 t!("Sprites.Layers.ToggleVisible").to_string(),
-                false,
+                layer.sprites == 0,
                 LayerOp::SetVisible(number, !layer.visible),
                 cx,
             ))
@@ -127,13 +132,23 @@ impl LayersPanel {
                 id("lock"),
                 lock,
                 t!("Sprites.Layers.ToggleLocked").to_string(),
-                false,
+                layer.sprites == 0,
                 LayerOp::SetLocked(number, !layer.locked),
                 cx,
             ))
-            .child(div().flex_1().text_sm().child(
-                t!("Sprites.Layers.Row", number = number, count = layer.sprites).to_string(),
-            ))
+            .child(
+                div().flex_1().text_sm().child(match name {
+                    Some(name) => t!(
+                        "Sprites.Layers.NamedRow",
+                        name = name,
+                        count = layer.sprites
+                    )
+                    .to_string(),
+                    None => {
+                        t!("Sprites.Layers.Row", number = number, count = layer.sprites).to_string()
+                    }
+                }),
+            )
             .child(self.button(
                 id("up"),
                 IconName::ArrowUp,
@@ -179,13 +194,26 @@ impl Render for LayersPanel {
                 state.scene.selected_objects(),
             )
         };
-        let rows = layers::layers(&sprites);
+        let named = project_sorting_layers();
+        let name_of = |number: i32| {
+            named
+                .iter()
+                .find(|layer| layer.number == number)
+                .map(|layer| layer.name.as_str())
+        };
+        let rows = layers::layers_with_named(&sprites, &named);
         let front = layers::new_layer_number(&sprites);
         let mut list = v_flex().w_full().gap_1();
         for (index, layer) in rows.iter().enumerate() {
-            let above = index.checked_sub(1).map(|i| rows[i].number);
-            let below = rows.get(index + 1).map(|next| next.number);
-            list = list.child(self.row(*layer, above, below, &selected, cx));
+            // Two unnamed layers may swap numbers; a name stays with its
+            // number, so swapping with a named layer would rename sprites.
+            let movable = |other: i32| {
+                (name_of(layer.number).is_none() && name_of(other).is_none()).then_some(other)
+            };
+            let above = index.checked_sub(1).and_then(|i| movable(rows[i].number));
+            let below = rows.get(index + 1).and_then(|next| movable(next.number));
+            let name = name_of(layer.number);
+            list = list.child(self.row(*layer, name, above, below, &selected, cx));
         }
         let state = self.state.clone();
         let assign = selected.clone();
