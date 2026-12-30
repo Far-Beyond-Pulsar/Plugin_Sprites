@@ -25,6 +25,8 @@ gpu = [
     "pulsar_scenedb/gpu",
     "pulsar_scene_model/gpu",
 ]
+# The tile set picker.
+editor = ["gpu", "dep:gpui-ce", "dep:ui_common"]
 # `#[derive(SceneStore)]` checks the deriving crate's own `gpu` feature.
 
 [dependencies]
@@ -49,6 +51,10 @@ helio-feature-api = { workspace = true, optional = true }
 helio-frame-api = { workspace = true, optional = true }
 helio-scene-join = { workspace = true, optional = true }
 helio-pass-sprite-batch = { path = "../feature/batch", default-features = false }
+# Tile set files: read through the project's file system.
+engine_fs = { workspace = true }
+gpui-ce = { workspace = true, optional = true }
+ui_common = { workspace = true, optional = true }
 
 [lints]
 workspace = true

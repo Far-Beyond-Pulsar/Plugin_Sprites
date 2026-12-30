@@ -12,3 +12,4 @@
 "Sorting layers as Name=number, comma-separated. A higher number draws in front": "排序图层，格式为“名称=数字”，以逗号分隔。数字越大越靠前绘制"
 "Sorting Layers": "排序图层"
 "Sorting": "排序"
+"Tilemap": "瓦片地图"

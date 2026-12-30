@@ -7,7 +7,7 @@ name = "Sprites"
 description = "2D sprites drawn over the scene: their component, rows, image binding and the renderer feature that culls, batches and draws them"
 enabled_by_default = true
 provides = [
-  { id = "pulsar.sprites.rows", kind = "buffer", members = ["sprite_instances", "sprite2d_instances", "world2d_rows"] },
+  { id = "pulsar.sprites.rows", kind = "buffer", members = ["sprite_instances", "sprite2d_instances", "world2d_rows", "tilemap2d_tiles", "tilemap2d_tiles::handles"] },
   # The picture a sprite shows, for whoever plays one.
   { id = "pulsar.sprites.api", kind = "api", members = ["sprites_api"], version = 1 },
 ]

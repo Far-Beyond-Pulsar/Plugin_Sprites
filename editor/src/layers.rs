@@ -7,7 +7,9 @@
 
 use engine_backend::scene::{SceneWorldExt, Visibility};
 use pulsar_scenedb::World;
-use sprites_component::{NamedLayer, SPRITE2D_CLASS_NAME, Sprite2DComponent};
+use sprites_component::{
+    NamedLayer, SPRITE2D_CLASS_NAME, Sprite2DComponent, TILEMAP2D_CLASS_NAME, Tilemap2DComponent,
+};
 use ui_level_editor::LevelEditorState;
 use ui_level_editor::commands::{CommandResult, SceneCommand, execute_command};
 use ui_level_editor::extend::ExtensionCommand;
@@ -154,12 +156,17 @@ pub fn changes(sprites: &[SpriteRef], op: &LayerOp) -> Vec<Change> {
     changes
 }
 
-/// Every 2D sprite of the level.
+/// Every 2D sprite and tilemap of the level.
 pub fn sprites(world: &World) -> Vec<SpriteRef> {
-    let found: Vec<_> = world
+    let mut found: Vec<_> = world
         .query::<&Sprite2DComponent>()
         .map(|(instance, sprite)| (instance, sprite.sorting_layer))
         .collect();
+    found.extend(
+        world
+            .query::<&Tilemap2DComponent>()
+            .map(|(instance, tilemap)| (instance, tilemap.sorting_layer)),
+    );
     let mut sprites: Vec<SpriteRef> = found
         .into_iter()
         .filter_map(|(instance, layer)| {
@@ -180,6 +187,23 @@ pub fn sprites(world: &World) -> Vec<SpriteRef> {
     sprites
         .sort_by(|a, b| (&a.object_id, a.component_index).cmp(&(&b.object_id, b.component_index)));
     sprites
+}
+
+/// The class of the sorted component at `index` of the object `id`.
+fn class_of(world: &World, id: &str, index: usize) -> &'static str {
+    let tilemap = world
+        .entity_for(id)
+        .and_then(|owner| {
+            pulsar_scene_model::attachments::instances(world, owner)
+                .get(index)
+                .copied()
+        })
+        .is_some_and(|instance| world.get::<Tilemap2DComponent>(instance).is_some());
+    if tilemap {
+        TILEMAP2D_CLASS_NAME
+    } else {
+        SPRITE2D_CLASS_NAME
+    }
 }
 
 /// A layer operation as one undo step.
@@ -220,15 +244,18 @@ impl ExtensionCommand for LayerEdit {
                 match &change {
                     Change::Visible(id, visible) => objects::set_visible(&mut world, id, *visible),
                     Change::Locked(id, locked) => objects::set_locked(&mut world, id, *locked),
-                    Change::Layer(id, index, layer) => components::update_live_component_property(
-                        &mut world,
-                        id,
-                        SPRITE2D_CLASS_NAME,
-                        *index,
-                        "sorting_layer",
-                        Box::new(*layer),
-                    )
-                    .is_ok(),
+                    Change::Layer(id, index, layer) => {
+                        let class = class_of(&world, id, *index);
+                        components::update_live_component_property(
+                            &mut world,
+                            id,
+                            class,
+                            *index,
+                            "sorting_layer",
+                            Box::new(*layer),
+                        )
+                        .is_ok()
+                    }
                 }
             };
             let id = change.object_id().to_string();

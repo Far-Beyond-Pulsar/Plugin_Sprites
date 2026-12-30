@@ -9,7 +9,7 @@
 //! turning and scaling the object (gizmo or transform fields) moves the
 //! sprite; the 3D camera does not.
 
-use sprites_component::{Sprite2DComponent, SpriteComponent, World2DComponent};
+use sprites_component::{Sprite2DComponent, SpriteComponent, Tilemap2DComponent, World2DComponent};
 use ui_level_editor::LevelEditorState;
 use ui_level_editor::commands::{CommandResult, TypedComponent};
 use ui_level_editor::extend::add_object;
@@ -72,6 +72,26 @@ pub fn sprite2d_menu_label() -> String {
 /// What the 2D quick-add does: a default sprite at the origin of the world.
 pub fn create_default_sprite2d(state: &mut LevelEditorState) -> CommandResult {
     create_sprite2d(state, [0.0, 0.0], Sprite2DComponent::default())
+}
+
+/// Name of the objects [`create_tilemap2d`] adds.
+pub const TILEMAP2D_OBJECT_NAME: &str = "Tilemap";
+
+/// The Add menu's label of a tilemap.
+pub fn tilemap2d_menu_label() -> String {
+    rust_i18n::t!("Sprites.Menu.Tilemap").to_string()
+}
+
+/// Add an empty tilemap at the origin of the world, as one undoable command,
+/// and select it.
+pub fn create_tilemap2d(state: &mut LevelEditorState) -> CommandResult {
+    add_object(
+        state,
+        TILEMAP2D_OBJECT_NAME,
+        ObjectType::Empty,
+        Transform::default(),
+        vec![TypedComponent::new(Tilemap2DComponent::default())],
+    )
 }
 
 /// The hierarchy's quick-add button: its icon and tooltip.
