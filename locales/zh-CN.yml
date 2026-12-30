@@ -7,3 +7,8 @@
 "Sort": "排序"
 "Sprite": "精灵"
 "Sprite 2D": "2D 精灵"
+"Sprite Sorting Layers": "精灵排序图层"
+"The names of the 2D world's sorting layers": "2D 世界的排序图层名称"
+"Sorting layers as Name=number, comma-separated. A higher number draws in front": "排序图层，格式为“名称=数字”，以逗号分隔。数字越大越靠前绘制"
+"Sorting Layers": "排序图层"
+"Sorting": "排序"

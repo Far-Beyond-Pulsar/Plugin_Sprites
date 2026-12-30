@@ -7,3 +7,8 @@
 "Sort": "Orden"
 "Sprite": "Sprite"
 "Sprite 2D": "Sprite 2D"
+"Sprite Sorting Layers": "Capas de ordenación de sprites"
+"The names of the 2D world's sorting layers": "Los nombres de las capas de ordenación del mundo 2D"
+"Sorting layers as Name=number, comma-separated. A higher number draws in front": "Capas de ordenación como Nombre=número, separadas por comas. Un número mayor se dibuja delante"
+"Sorting Layers": "Capas de ordenación"
+"Sorting": "Ordenación"
