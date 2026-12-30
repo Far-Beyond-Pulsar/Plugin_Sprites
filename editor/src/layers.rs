@@ -7,7 +7,7 @@
 
 use engine_backend::scene::{SceneWorldExt, Visibility};
 use pulsar_scenedb::World;
-use sprites_component::{SPRITE2D_CLASS_NAME, Sprite2DComponent};
+use sprites_component::{NamedLayer, SPRITE2D_CLASS_NAME, Sprite2DComponent};
 use ui_level_editor::LevelEditorState;
 use ui_level_editor::commands::{CommandResult, SceneCommand, execute_command};
 use ui_level_editor::extend::ExtensionCommand;
@@ -63,6 +63,25 @@ impl Change {
             Self::Visible(id, _) | Self::Locked(id, _) | Self::Layer(id, _, _) => id,
         }
     }
+}
+
+/// The layers `sprites` are on and the ones the project names, the one drawn
+/// in front first. A named layer with no sprite is listed, empty, so sprites
+/// can be put on it.
+pub fn layers_with_named(sprites: &[SpriteRef], named: &[NamedLayer]) -> Vec<Layer> {
+    let mut all = layers(sprites);
+    for layer in named {
+        if all.iter().all(|l| l.number != layer.number) {
+            all.push(Layer {
+                number: layer.number,
+                sprites: 0,
+                visible: true,
+                locked: false,
+            });
+        }
+    }
+    all.sort_by_key(|layer| std::cmp::Reverse(layer.number));
+    all
 }
 
 /// The layers `sprites` are on, the one drawn in front first.
@@ -272,6 +291,16 @@ mod tests {
         );
         assert_eq!(new_layer_number(&level()), 3);
         assert_eq!(new_layer_number(&[]), 0);
+    }
+
+    #[test]
+    fn named_layers_are_listed_even_when_empty() {
+        let named = sprites_component::parse_sorting_layers("Back=-5, Mid=0");
+        let listed: Vec<_> = layers_with_named(&level(), &named)
+            .iter()
+            .map(|l| (l.number, l.sprites))
+            .collect();
+        assert_eq!(listed, [(2, 1), (0, 2), (-5, 0)]);
     }
 
     #[test]

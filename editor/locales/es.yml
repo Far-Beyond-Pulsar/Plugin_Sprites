@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "Sprite de mundo 2D"
 Sprites.Layers.Title: "Capas"
 Sprites.Layers.Row: "Capa %{number} (%{count})"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "Mostrar u ocultar la capa"
 Sprites.Layers.ToggleLocked: "Bloquear o desbloquear la capa"
 Sprites.Layers.Forward: "Dibujar más al frente"
