@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "Sprite de mundo 2D"
 Sprites.Layers.Title: "Camadas"
 Sprites.Layers.Row: "Camada %{number} (%{count})"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "Mostrar ou ocultar a camada"
 Sprites.Layers.ToggleLocked: "Bloquear ou desbloquear a camada"
 Sprites.Layers.Forward: "Desenhar mais à frente"

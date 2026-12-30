@@ -4,8 +4,9 @@
 //! A [`SpriteComponent`](crate::SpriteComponent) is drawn over a 3D scene, in
 //! a screen space of its own that the 3D camera does not move. A
 //! `Sprite2DComponent` lives in the 2D world: it is drawn through the frame's
-//! orthographic camera (pan and zoom move it), in world units (1 unit is 1
-//! pixel at zoom 1, X right, Y up), and sorted by its layer and order.
+//! orthographic camera (pan and zoom move it), in world units (X right, Y up;
+//! the units 2D physics measures in), and sorted by its layer and order. A new
+//! sprite is one unit square, the size of a new 2D collider.
 //!
 //! The owner's transform places it: X and Y position, roll rotation, X and Y
 //! scale. Z does not apply; draw order is `sorting_layer` then
@@ -52,10 +53,10 @@ pub struct Sprite2DComponent {
     #[property(category = "Sprite 2D")]
     pub tint: [f32; 4],
     /// Width in world units, before the owner's X scale.
-    #[property(min = 0.0, max = 16384.0, step = 1.0, category = "Sprite 2D")]
+    #[property(min = 0.0, max = 16384.0, step = 0.1, category = "Sprite 2D")]
     pub width: f32,
     /// Height in world units, before the owner's Y scale.
-    #[property(min = 0.0, max = 16384.0, step = 1.0, category = "Sprite 2D")]
+    #[property(min = 0.0, max = 16384.0, step = 0.1, category = "Sprite 2D")]
     pub height: f32,
     /// The point of the image the owner's position names, as a fraction of its
     /// width and height from the lower left: `[0.5, 0.5]` is the centre,
@@ -122,8 +123,8 @@ impl Default for Sprite2DComponent {
             texture_compressed: true,
             texture_max_size: 0,
             tint: [1.0, 1.0, 1.0, 1.0],
-            width: 64.0,
-            height: 64.0,
+            width: 1.0,
+            height: 1.0,
             pivot: [0.5, 0.5],
             flip_x: false,
             flip_y: false,

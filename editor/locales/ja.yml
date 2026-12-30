@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "2D ワールドスプライト"
 Sprites.Layers.Title: "レイヤー"
 Sprites.Layers.Row: "レイヤー %{number}（%{count}）"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "レイヤーの表示を切り替え"
 Sprites.Layers.ToggleLocked: "レイヤーのロックを切り替え"
 Sprites.Layers.Forward: "より手前に描画"
