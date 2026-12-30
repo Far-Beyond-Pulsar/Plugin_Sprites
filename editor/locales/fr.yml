@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "Sprite de monde 2D"
 Sprites.Layers.Title: "Calques"
 Sprites.Layers.Row: "Calque %{number} (%{count})"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "Afficher ou masquer le calque"
 Sprites.Layers.ToggleLocked: "Verrouiller ou déverrouiller le calque"
 Sprites.Layers.Forward: "Dessiner plus devant"

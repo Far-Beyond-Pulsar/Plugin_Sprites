@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "2D-Welt-Sprite"
 Sprites.Layers.Title: "Ebenen"
 Sprites.Layers.Row: "Ebene %{number} (%{count})"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "Ebene ein- oder ausblenden"
 Sprites.Layers.ToggleLocked: "Ebene sperren oder entsperren"
 Sprites.Layers.Forward: "Weiter vorne zeichnen"

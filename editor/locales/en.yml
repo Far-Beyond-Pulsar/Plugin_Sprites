@@ -3,6 +3,7 @@
 Sprites.Menu.World2DSprite: "2D World Sprite"
 Sprites.Layers.Title: "Layers"
 Sprites.Layers.Row: "Layer %{number} (%{count})"
+Sprites.Layers.NamedRow: "%{name} (%{count})"
 Sprites.Layers.ToggleVisible: "Show or hide the layer"
 Sprites.Layers.ToggleLocked: "Lock or unlock the layer"
 Sprites.Layers.Forward: "Draw further in front"
