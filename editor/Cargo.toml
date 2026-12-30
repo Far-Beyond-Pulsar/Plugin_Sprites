@@ -23,6 +23,13 @@ engine_backend = { workspace = true }
 # serialized from the class so the file's schema is the class's.
 helio_component = { workspace = true }
 serde_json = { workspace = true }
+# The tile set file type and its editor.
+plugin_manager = { workspace = true }
+plugin_editor_api = { workspace = true, features = ["editor"] }
+engine_fs = { workspace = true }
+engine_state = { workspace = true }
+# The tile set image's size.
+image = { workspace = true }
 
 [lints]
 workspace = true

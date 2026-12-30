@@ -2,13 +2,13 @@
 
 use crate::WorldGrid;
 use bytemuck::{Pod, Zeroable};
-use helio_core::frame_values::{EditorGuides, EDITOR_GUIDES};
-use helio_core::graph::ports::{Access, Buffer, Io, Opt, Port, PortDecl, Texture, Value};
+use helio_core::frame_values::{EDITOR_GUIDES, EditorGuides};
 use helio_core::graph::DescriptorContext;
+use helio_core::graph::ports::{Access, Buffer, Io, Opt, Port, PortDecl, Texture, Value};
 use helio_core::{BufferContract, PassContext, PortReads, PrepareContext, RenderPass, Result};
 use helio_frame_api::canvas::LIT_MASK;
 use helio_frame_api::gbuffer;
-use helio_mats::{MaterialTable, MATERIAL_TABLE};
+use helio_mats::{MATERIAL_TABLE, MaterialTable};
 use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
@@ -75,7 +75,9 @@ pub struct SpriteInstance {
     /// ([`helio_frame_api::canvas::class_word`]): zero, the default, is lit
     /// on light layer 0.
     pub canvas_class: u32,
-    _pad_tail: u32,
+    /// Non-zero: the quad is a tilemap, whose cells [`TILEMAP_TILES`] holds
+    /// for the same row ([`SpriteInstance::as_tilemap`]).
+    tilemap: u32,
 }
 
 impl SpriteInstance {
@@ -91,8 +93,15 @@ impl SpriteInstance {
             atlas_layer: 0,
             camera_follow: 0.0,
             canvas_class: 0,
-            _pad_tail: 0,
+            tilemap: 0,
         }
+    }
+
+    /// The quad is a tilemap: the fragment shader reads the cell under each
+    /// pixel from the row's words in [`TILEMAP_TILES`].
+    pub fn as_tilemap(mut self) -> Self {
+        self.tilemap = 1;
+        self
     }
 
     pub fn with_rotation(mut self, radians: f32) -> Self {
@@ -172,6 +181,18 @@ unsafe impl pulsar_scenedb::Pod for SpriteRow {}
 pub const SPRITE_INSTANCES: helio_core::BufferContract<SpriteRow> =
     helio_core::BufferContract::new(SPRITE_ROWS);
 
+/// Words before a tilemap's chunk table.
+pub const TILEMAP_HEADER_WORDS: usize = 8;
+
+/// Tilemaps' cells: a pool of words shared by every tilemap, each row's range
+/// in [`TILEMAP_TILE_RANGES`]. A tilemap's row in [`SPRITE2D_INSTANCES`] has
+/// the same number. `sprite_scene.wgsl` documents the words.
+pub const TILEMAP_TILES: helio_core::PoolContract<u32> =
+    helio_core::PoolContract::new("tilemap2d_tiles");
+/// Each row's `(offset, length)` in [`TILEMAP_TILES`].
+pub const TILEMAP_TILE_RANGES: helio_core::BufferContract<[u32; 2]> =
+    helio_core::BufferContract::new("tilemap2d_tiles::handles");
+
 /// The scene buffer a 2D world's sprites are drawn from: the same row, in its
 /// own layer ([`SpriteLayer::world`]).
 pub const SPRITE2D_ROWS: &str = "sprite2d_instances";
@@ -215,7 +236,7 @@ impl From<SpriteInstance> for SpriteRow {
             // The sprite's `camera_follow`, as bits.
             _pad_tail_0: value.camera_follow.to_bits(),
             canvas_class: value.canvas_class,
-            _pad_tail_2: value._pad_tail,
+            _pad_tail_2: value.tilemap,
         }
     }
 }
@@ -233,7 +254,7 @@ impl From<SpriteRow> for SpriteInstance {
             atlas_layer: value.atlas_layer,
             camera_follow: f32::from_bits(value._pad_tail_0),
             canvas_class: value.canvas_class,
-            _pad_tail: value._pad_tail_2,
+            tilemap: value._pad_tail_2,
         }
     }
 }
@@ -321,6 +342,10 @@ pub struct SpriteBatchPass {
     alive_capacity: usize,
     scene_instances_buf: Option<wgpu::Buffer>,
     scene_instances_epoch: Option<u64>,
+    /// The tilemaps' words and ranges, and the epochs they were bound at.
+    scene_tiles: [Option<(wgpu::Buffer, u64)>; 2],
+    /// Bound while there are no tilemaps.
+    no_tiles: wgpu::Buffer,
 
     // ── GPU cull/sort wiring (provided by `helio-pass-sprite-cull`) ───────
     gpu_culling: Option<GpuCulling>,
@@ -418,6 +443,8 @@ pub struct BatchPorts {
     guides: Option<Port<Value<EditorGuides>>>,
     lit_mask: Option<Port<Texture>>,
     depth: Option<Port<Texture>>,
+    /// The tilemaps' words and ranges: every scene variant.
+    tiles: Option<(Port<Buffer>, Port<Buffer>)>,
 }
 
 impl BatchPorts {
@@ -433,6 +460,9 @@ impl BatchPorts {
                 .lit_mask
                 .then(|| io.contribute("lit_mask", LIT_MASK, Access::ColorAttachment)),
             depth: shape.depth.then(|| io.read("depth", gbuffer::DEPTH)),
+            tiles: shape
+                .table
+                .then(|| (io.scene(TILEMAP_TILES), io.scene(TILEMAP_TILE_RANGES))),
         }
     }
 }
@@ -582,6 +612,27 @@ impl SpriteBatchPass {
                     },
                     count: None,
                 },
+                // Tilemap words and ranges, which the scene shader reads.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -677,6 +728,12 @@ impl SpriteBatchPass {
             mapped_at_creation: false,
         }));
 
+        let no_tiles = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Sprite No Tiles"),
+            size: 16,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Sprite Atlas Sampler"),
             mag_filter: wgpu::FilterMode::Nearest,
@@ -736,6 +793,8 @@ impl SpriteBatchPass {
             alive_capacity: initial_capacity,
             scene_instances_buf: None,
             scene_instances_epoch: None,
+            scene_tiles: [None, None],
+            no_tiles,
             gpu_culling: None,
             camera_buf,
             camera_dirty: true,
@@ -1215,9 +1274,24 @@ impl SpriteBatchPass {
                         binding: 4,
                         resource: gpu.draw_order_buf.as_entire_binding(),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: self.tiles_buffer(0).as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: self.tiles_buffer(1).as_entire_binding(),
+                    },
                 ],
             }),
         );
+    }
+
+    /// The tilemap words (0) or ranges (1) to bind.
+    fn tiles_buffer(&self, which: usize) -> &wgpu::Buffer {
+        self.scene_tiles[which]
+            .as_ref()
+            .map_or(&self.no_tiles, |(buffer, _)| buffer)
     }
 
     /// Overrides the orthographic view: `center` and `half_extent` in world
@@ -1535,6 +1609,17 @@ impl RenderPass for SpriteBatchPass {
             ctx.write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&uniform));
         }
 
+        if let Some((words, ranges)) = self.io.tiles {
+            for (held, port) in self.scene_tiles.iter_mut().zip([words, ranges]) {
+                let now = ctx.rows(port);
+                let now = now.as_ref();
+                if held.as_ref().map(|(_, epoch)| *epoch) != now.map(|handle| handle.epoch) {
+                    *held = now.map(|handle| (handle.buffer.clone(), handle.epoch));
+                    self.bind_group = None;
+                }
+            }
+        }
+
         let scene_instances = ctx.rows(self.io.rows);
         let scene_instances = scene_instances.as_ref();
         let scene_epoch = scene_instances.map(|handle| handle.epoch);
@@ -1632,6 +1717,14 @@ impl RenderPass for SpriteBatchPass {
                         wgpu::BindGroupEntry {
                             binding: 4,
                             resource: gpu.draw_order_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: self.tiles_buffer(0).as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 6,
+                            resource: self.tiles_buffer(1).as_entire_binding(),
                         },
                     ],
                 }),

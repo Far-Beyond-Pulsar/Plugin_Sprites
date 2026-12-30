@@ -23,16 +23,18 @@ pub use rows::*;
 
 pub mod animate;
 pub mod component;
-mod script;
 #[cfg(feature = "gpu")]
 pub mod pick;
+mod script;
 pub mod sorting_layers;
 pub mod sprite2d;
+pub mod tilemap;
 pub mod world2d;
 
 pub use component::*;
 pub use sorting_layers::*;
 pub use sprite2d::*;
+pub use tilemap::*;
 pub use world2d::*;
 
 /// Where the sprites' source rows live.

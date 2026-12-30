@@ -2,7 +2,7 @@
 //! scene's sprites over the final image, and its texture feedback pass.
 
 use helio_core::graph::ports::{Io, Ports};
-use helio_feature_api::{pass_node, Feature, FeatureRegistrar};
+use helio_feature_api::{Feature, FeatureRegistrar, pass_node};
 use helio_frame_api::{FrameNode, Phase, Slot};
 use helio_pass_sprite_cull::{CullPorts, SpriteCullPass};
 
@@ -107,6 +107,8 @@ impl Feature for SpriteFeature {
         registrar.consumes(crate::SPRITE_INSTANCES);
         registrar.consumes(crate::SPRITE2D_INSTANCES);
         registrar.consumes(crate::WORLD2D_SETTINGS);
+        registrar.consumes(crate::TILEMAP_TILES);
+        registrar.consumes(crate::TILEMAP_TILE_RANGES);
         registrar.consumes(helio_frame_api::canvas::MASK_USERS);
         registrar.consumes(helio_frame_api::selection::OBJECT_SELECTED);
         registrar.consumes(helio_frame_api::selection::OBJECT_REMOTE_SELECTED);

@@ -6,7 +6,7 @@ use pulsar_scene_model::attachments::owner_of;
 use pulsar_scene_model::hierarchy_transform::world_matrix_of;
 use pulsar_scenedb::{Entity, World, component_methods};
 
-use crate::{Sprite2DComponent, SpriteComponent};
+use crate::{Sprite2DComponent, SpriteComponent, Tilemap2DComponent, cell_of, tile_of};
 
 /// Whether `point` is on the quad of `size` whose centre lies `offset` from an
 /// origin at `origin`, all scaled by `scale` and turned by `roll` radians.
@@ -107,6 +107,43 @@ impl SpriteComponent {
                 DVec2::ZERO,
                 DVec2::new(f64::from(sprite.width), f64::from(sprite.height)),
             ))
+    }
+}
+
+#[component_methods]
+impl Tilemap2DComponent {
+    /// Paints the cell `(x, y)` with `tile`, numbered from zero; a negative
+    /// tile empties it.
+    #[world_method(category = "Tilemap")]
+    fn set_tile(
+        world: &mut World,
+        entity: Entity,
+        x: i32,
+        y: i32,
+        tile: i32,
+    ) -> Result<(), String> {
+        let cell = u32::try_from(tile).map_or(0, |tile| cell_of(tile, false, false));
+        let held = world
+            .get::<Tilemap2DComponent>(entity)
+            .ok_or("Tilemap2DComponent is missing")?
+            .map
+            .get(x, y);
+        // Writing marks the component changed: only when the cell does.
+        if held != cell
+            && let Some(mut tilemap) = world.get_mut::<Tilemap2DComponent>(entity)
+        {
+            tilemap.map.set(x, y, cell);
+        }
+        Ok(())
+    }
+
+    /// The tile painted in the cell `(x, y)`, or -1 for an empty one.
+    #[world_method(pure, category = "Tilemap")]
+    fn tile_at(world: &World, entity: Entity, x: i32, y: i32) -> Result<i32, String> {
+        let tilemap = world
+            .get::<Tilemap2DComponent>(entity)
+            .ok_or("Tilemap2DComponent is missing")?;
+        Ok(tile_of(tilemap.map.get(x, y)).map_or(-1, |tile| tile as i32))
     }
 }
 

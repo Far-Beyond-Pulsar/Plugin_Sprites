@@ -14,6 +14,8 @@ default = ["gpu"]
 gpu = [
     "dep:helio-pass-sprite-batch",
     "dep:helio",
+    "dep:engine_fs",
+    "dep:ui_types_common",
     "sprites_component/gpu",
     "helio_component/gpu",
     "engine_backend/render",
@@ -24,7 +26,7 @@ dll = ["editor", "dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_ed
 # The editor's registrations (the hierarchy's sprite quick-add) and the
 # crates they need. A game links the root without it, so it takes no editor
 # dependency.
-editor = ["gpu", "dep:sprites_editor", "dep:ui_level_editor", "dep:rust-i18n"]
+editor = ["gpu", "sprites_component/editor", "dep:plugin_manager", "dep:sprites_editor", "dep:ui_level_editor", "dep:rust-i18n"]
 
 [dependencies]
 rust-i18n = { workspace = true, optional = true }
@@ -39,11 +41,17 @@ sprites_editor = { workspace = true, optional = true }
 # The engine seams the plugin registers into.
 engine_backend = { path = "../../../crates/core/engine_backend", default-features = false }
 helio_component = { workspace = true }
+# Tile set files: shipped with a game that names them, reloaded when saved.
+pulsar_content = { workspace = true }
+engine_fs = { workspace = true, optional = true }
+ui_types_common = { workspace = true, optional = true }
 pulsar_settings = { workspace = true }
 pulsar_world_registry = { workspace = true }
 # The renderer config the overlay's settings go into.
 helio = { workspace = true, optional = true }
 
+# The tile set file type's provider.
+plugin_manager = { workspace = true, optional = true }
 # The editor's extension points.
 ui_level_editor = { workspace = true, optional = true }
 

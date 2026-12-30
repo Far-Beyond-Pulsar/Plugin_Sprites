@@ -12,3 +12,7 @@ pub mod layers;
 pub mod layers_panel;
 pub mod level2d;
 pub mod level_editor;
+mod tile_grid;
+pub mod tile_paint;
+pub mod tile_panel;
+pub mod tile_set_editor;
