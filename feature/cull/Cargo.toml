@@ -12,8 +12,11 @@ bytemuck   = { workspace = true, features = ["derive"] }
 log        = { workspace = true }
 
 [dev-dependencies]
-pollster = "0.4"
-naga = { version = "31", features = ["wgsl-in"] }
+pollster = { workspace = true }
+naga = { workspace = true, features = ["wgsl-in"] }
 # The batch's scene shader includes the texture demand note ("sprite_instance_shaders").
 helio-mats = { workspace = true }
 helio-frame-api = { workspace = true }
+
+[lints]
+workspace = true
