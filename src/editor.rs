@@ -1,7 +1,9 @@
 //! What the sprites plugin registers for the editor (the `editor` feature):
 //! its level editor entries.
 
-use sprites_editor::{labels, level_editor, level2d, tile_paint, tile_set_editor};
+use sprites_editor::{
+    labels, level_editor, level2d, tile_paint, tile_set_assistant, tile_set_editor,
+};
 use ui_level_editor::extend::{
     CreateEntry, LevelComponentSection, LevelKindRegistration, ToolModeRegistration,
 };
@@ -75,6 +77,8 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         id: tile_set_editor::TILE_SET_PROVIDER_ID,
         create: tile_set_editor::TileSetEditorProvider::create,
     });
+    // Reading and writing the file type with the asset tools.
+    p.add(tile_set_assistant::format(p.origin()));
 
     // World Settings' 2D World section (2D levels only): the level's
     // background colour and grid, or a button that adds them.

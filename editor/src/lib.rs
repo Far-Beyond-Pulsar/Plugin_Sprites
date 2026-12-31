@@ -13,6 +13,8 @@ pub mod layers_panel;
 pub mod level2d;
 pub mod level_editor;
 mod tile_grid;
+// What the asset tools need to read and write a tile set.
 pub mod tile_paint;
 pub mod tile_panel;
+pub mod tile_set_assistant;
 pub mod tile_set_editor;

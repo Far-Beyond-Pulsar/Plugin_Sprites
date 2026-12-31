@@ -33,5 +33,9 @@ engine_state = { workspace = true }
 # The tile set image's size.
 image = { workspace = true }
 
+[dev-dependencies]
+# Headless UI tests: GPUI's test context.
+gpui-ce = { workspace = true, features = ["test-support"] }
+
 [lints]
 workspace = true

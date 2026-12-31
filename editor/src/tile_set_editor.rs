@@ -148,13 +148,55 @@ pub struct TileSetEditor {
     /// could not be saved.
     error: Option<String>,
     unreadable: bool,
+    /// The last save failed: the file is not what is shown.
+    unsaved: bool,
+    /// The tile set was replaced from outside the panel: the fields show the
+    /// one before.
+    fields_behind: bool,
     fields: Vec<Entity<InputState>>,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
+/// How the asset tools read and replace an open tile set.
+impl EditsAsset for TileSetEditor {
+    fn asset_path(&self) -> Option<&Path> {
+        Some(&self.path)
+    }
+
+    fn asset_state(&self, _: &App) -> OpenAssetState {
+        if self.unreadable {
+            return OpenAssetState::Unreadable(self.error.clone().unwrap_or_default());
+        }
+        match self.set.to_json() {
+            Ok(text) => OpenAssetState::Ready {
+                text,
+                saved: !self.unsaved,
+                save_failed: self.error.clone().filter(|_| self.unsaved),
+            },
+            Err(why) => OpenAssetState::Unreadable(why),
+        }
+    }
+
+    fn replace_asset(&mut self, text: &str, cx: &mut Context<Self>) -> Result<(), String> {
+        if self.unreadable {
+            return Err("its editor could not read it".to_owned());
+        }
+        let next = TileSet::from_json(text)?;
+        let new_image = next.image != self.set.image;
+        self.change(next, cx);
+        if new_image {
+            self.read_image_size(cx);
+        }
+        self.fields_behind = true;
+        cx.notify();
+        Ok(())
+    }
+}
+
 impl TileSetEditor {
-    fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        track_asset(cx);
         let read = engine_fs::virtual_fs::read_to_string(&path)
             .map_err(|error| error.to_string())
             .and_then(|text| TileSet::from_json(&text));
@@ -169,7 +211,7 @@ impl TileSetEditor {
             let text = field_text(&set, at);
             field.update(cx, |input, cx| input.set_value(text, window, cx));
         }
-        let subscriptions = fields
+        let mut subscriptions: Vec<_> = fields
             .iter()
             .map(|field| {
                 cx.subscribe_in(
@@ -183,9 +225,17 @@ impl TileSetEditor {
                 )
             })
             .collect();
+        // Replacing has no window at hand, which filling the fields needs.
+        subscriptions.push(cx.observe_in(&cx.entity(), window, |this, _, window, cx| {
+            if std::mem::take(&mut this.fields_behind) {
+                this.show_fields(window, cx);
+            }
+        }));
         let mut editor = Self {
             path,
             unreadable: error.is_some(),
+            unsaved: false,
+            fields_behind: false,
             error,
             set,
             image_size: None,
@@ -250,6 +300,7 @@ impl TileSetEditor {
                     .map_err(|error| error.to_string())
             })
             .err();
+        self.unsaved = self.error.is_some();
         cx.notify();
     }
 
@@ -260,12 +311,16 @@ impl TileSetEditor {
         }
     }
 
-    fn take_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let texts: Vec<String> = self
-            .fields
-            .iter()
+    /// What the fields say, in the order of [`FIELDS`].
+    pub(crate) fn shown_texts(&self, cx: &App) -> Vec<String> {
+        let fields = self.fields.iter();
+        fields
             .map(|field| field.read(cx).value().to_string())
-            .collect();
+            .collect()
+    }
+
+    fn take_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let texts = self.shown_texts(cx);
         let number = |at: usize, held: u32| texts[at].trim().parse().unwrap_or(held);
         let image = self.project_image(texts[0].trim());
         let next = TileSet {
@@ -292,7 +347,7 @@ impl TileSetEditor {
         }
     }
 
-    fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(last) = self.history.pop() else {
             return;
         };

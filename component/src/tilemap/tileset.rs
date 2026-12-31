@@ -57,7 +57,7 @@ impl Default for TileSet {
 }
 
 /// The largest tile side, margin or spacing.
-const MAX_TEXELS: u32 = 4096;
+pub const TILE_SET_MAX_TEXELS: u32 = 4096;
 
 impl TileSet {
     /// Reads a file's text.
@@ -75,8 +75,10 @@ impl TileSet {
             ("margin", self.margin, 0),
             ("spacing", self.spacing, 0),
         ] {
-            if !(least..=MAX_TEXELS).contains(&value) {
-                return Err(format!("{name} is {value}, out of {least}..={MAX_TEXELS}"));
+            if !(least..=TILE_SET_MAX_TEXELS).contains(&value) {
+                return Err(format!(
+                    "{name} is {value}, out of {least}..={TILE_SET_MAX_TEXELS}"
+                ));
             }
         }
         Ok(())
