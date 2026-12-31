@@ -167,7 +167,7 @@ fn owner_scale(world: &pulsar_scenedb::World, owner: pulsar_scenedb::Entity) -> 
     world
         .get::<pulsar_world_registry::pulsar_scene_model::Transform>(owner)
         .map(|transform| transform.load().scale)
-        .map_or([1.0, 1.0], |scale| [scale[0] as f32, scale[1] as f32])
+        .map_or([1.0, 1.0], |scale| [scale[0], scale[1]])
 }
 
 /// Changes whenever [`owner_solid_cells`] may answer differently; `None` for an

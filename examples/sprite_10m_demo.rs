@@ -45,7 +45,7 @@ use helio_pass_sprite_simulate::SpriteSimulatePass;
 mod common;
 // Shared with the authoring demos; this one only holds the adapter, so the
 // sprite-authoring half of it is unused here.
-#[allow(dead_code)]
+#[expect(dead_code)]
 mod sprite_scene_input;
 use sprite_scene_input::SceneInputAdapter;
 

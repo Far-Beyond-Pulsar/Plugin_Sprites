@@ -229,7 +229,7 @@ impl SpriteCullPass {
             immediate_size: 0,
         });
         let cull_pipeline = helio_core::shader::create_compute_pipeline(
-            &device,
+            device,
             wgpu::ComputePipelineDescriptor {
                 label: Some("Sprite Cull Pipeline"),
                 layout: Some(&cull_pl),
@@ -350,7 +350,7 @@ impl SpriteCullPass {
         );
 
         let prepare_pipeline = helio_core::shader::create_compute_pipeline(
-            &device,
+            device,
             wgpu::ComputePipelineDescriptor {
                 label: Some("Sprite Sort Prepare Pipeline"),
                 layout: Some(&prepare_pl),

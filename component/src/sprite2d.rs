@@ -187,7 +187,7 @@ pub fn sprite2d_local_bounds(
         .filter_map(|(_, sprite)| {
             let [cx, cy] = sprite.pivot_offset();
             let (hx, hy) = (sprite.width.max(0.0) * 0.5, sprite.height.max(0.0) * 0.5);
-            (hx > 0.0 && hy > 0.0).then(|| ([cx - hx, cy - hy], [cx + hx, cy + hy]))
+            (hx > 0.0 && hy > 0.0).then_some(([cx - hx, cy - hy], [cx + hx, cy + hy]))
         });
     let tilemaps = enabled_components_of::<crate::Tilemap2DComponent>(world, object)
         .into_iter()
