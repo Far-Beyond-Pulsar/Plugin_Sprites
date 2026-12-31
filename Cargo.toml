@@ -18,6 +18,7 @@ gpu = [
     "dep:ui_types_common",
     "sprites_component/gpu",
     "helio_component/gpu",
+    "helio_textures/gpu",
     "engine_backend/render",
 ]
 # The plugin as a library of its own, loaded by the editor from plugins/editor:
@@ -41,6 +42,7 @@ sprites_editor = { workspace = true, optional = true }
 # The engine seams the plugin registers into.
 engine_backend = { path = "../../../crates/core/engine_backend", default-features = false }
 helio_component = { workspace = true }
+helio_textures = { workspace = true }
 # Tile set files: shipped with a game that names them, reloaded when saved.
 pulsar_content = { workspace = true }
 engine_fs = { workspace = true, optional = true }

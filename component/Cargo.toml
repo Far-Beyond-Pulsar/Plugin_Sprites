@@ -22,6 +22,7 @@ gpu = [
     "dep:helio-scene-join",
     "helio-pass-sprite-batch/gpu",
     "helio_component/gpu",
+    "helio_textures/gpu",
     "pulsar_scenedb/gpu",
     "pulsar_scene_model/gpu",
 ]
@@ -40,6 +41,7 @@ parking_lot = { workspace = true }
 glam = { workspace = true }
 image = { workspace = true, optional = true }
 helio_component = { workspace = true }
+helio_textures = { workspace = true }
 engine_state = { workspace = true }
 # The engine-class derive logs through it.
 tracing = { workspace = true }

@@ -13,7 +13,7 @@
 //! scale it; the owner's Z position and the other rotations do not apply.
 //!
 //! The image is a project-relative asset path. The world loads it as a
-//! texture asset (`helio_component::texture_assets`) and binds it into `image`; the
+//! texture asset (`helio_textures::texture_assets`) and binds it into `image`; the
 //! row registers that image in the scene's texture store as it is derived
 //! (as decals do), so it carries its bindless slot. An image that is a sheet of equal frames (`atlas_columns`
 //! by `atlas_rows`) shows the frame `atlas_frame`, counted row by row from
@@ -43,7 +43,7 @@ pub struct SpriteComponent {
     #[property(category = "Sprite")]
     pub texture: helio_component::asset_paths::TexturePath,
     /// Hold the image compressed in video memory (see
-    /// `helio_component::texture_options`).
+    /// `helio_textures::texture_options`).
     #[property(category = "Sprite")]
     pub texture_compressed: bool,
     /// The largest side, in texels, the GPU holds the image at; 0 for no
@@ -74,7 +74,7 @@ pub struct SpriteComponent {
     pub atlas_frame: i32,
     /// The image `texture` names, as the world loaded it. Never authored.
     #[serde(skip)]
-    pub image: helio_component::texture_assets::BoundTexture,
+    pub image: helio_textures::texture_assets::BoundTexture,
 }
 
 /// The project settings new components of this kind take their texture
@@ -83,7 +83,7 @@ pub const TEXTURE_SETTINGS_OWNER: &str = "sprite_textures";
 
 /// Registers [`TEXTURE_SETTINGS_OWNER`] (the plugin root submits it).
 pub fn register_texture_settings(cfg: &'static engine_state::settings::ConfigManager) {
-    helio_component::texture_options::register_settings(
+    helio_textures::texture_options::register_settings(
         cfg,
         TEXTURE_SETTINGS_OWNER,
         "Sprite Textures",
@@ -96,7 +96,7 @@ pub fn register_texture_settings(cfg: &'static engine_state::settings::ConfigMan
 pub fn seed_new(value: &mut dyn std::any::Any) {
     if let Some(component) = value.downcast_mut::<SpriteComponent>() {
         let options =
-            helio_component::texture_options::TextureOptions::from_project(TEXTURE_SETTINGS_OWNER);
+            helio_textures::texture_options::TextureOptions::from_project(TEXTURE_SETTINGS_OWNER);
         component.texture_compressed = options.compressed;
         component.texture_max_size = options.max_size as i32;
     }
@@ -104,8 +104,8 @@ pub fn seed_new(value: &mut dyn std::any::Any) {
 
 impl SpriteComponent {
     /// How this component wants its images held.
-    pub fn texture_options(&self) -> helio_component::texture_options::TextureOptions {
-        helio_component::texture_options::TextureOptions::new(
+    pub fn texture_options(&self) -> helio_textures::texture_options::TextureOptions {
+        helio_textures::texture_options::TextureOptions::new(
             self.texture_compressed,
             self.texture_max_size,
         )

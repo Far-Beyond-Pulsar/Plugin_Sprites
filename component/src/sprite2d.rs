@@ -112,7 +112,7 @@ pub struct Sprite2DComponent {
     pub frame_offset: i32,
     /// The image `texture` names, as the world loaded it. Never authored.
     #[serde(skip)]
-    pub image: helio_component::texture_assets::BoundTexture,
+    pub image: helio_textures::texture_assets::BoundTexture,
 }
 
 impl Default for Sprite2DComponent {
@@ -146,8 +146,8 @@ impl Default for Sprite2DComponent {
 
 impl Sprite2DComponent {
     /// How this component wants its images held.
-    pub fn texture_options(&self) -> helio_component::texture_options::TextureOptions {
-        helio_component::texture_options::TextureOptions::new(
+    pub fn texture_options(&self) -> helio_textures::texture_options::TextureOptions {
+        helio_textures::texture_options::TextureOptions::new(
             self.texture_compressed,
             self.texture_max_size,
         )
@@ -211,7 +211,7 @@ const SLAB: f32 = 0.05;
 /// settings; a 2D sprite and an overlay sprite hold images alike).
 pub fn seed_new_sprite2d(value: &mut dyn std::any::Any) {
     if let Some(component) = value.downcast_mut::<Sprite2DComponent>() {
-        let options = helio_component::texture_options::TextureOptions::from_project(
+        let options = helio_textures::texture_options::TextureOptions::from_project(
             crate::TEXTURE_SETTINGS_OWNER,
         );
         component.texture_compressed = options.compressed;

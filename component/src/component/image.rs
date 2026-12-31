@@ -44,7 +44,7 @@ fn collect_sprite_handles(
     // SAFETY: SceneDB reaches this only through `SpriteComponent`'s own
     // `ComponentId`, with a pointer to a live value.
     let sprite = unsafe { &*(value as *const SpriteComponent) };
-    helio_component::texture_assets::collect_texture(&sprite.texture, out);
+    helio_textures::texture_assets::collect_texture(&sprite.texture, out);
 }
 
 pulsar_scenedb::pulsar_reflection::inventory::submit! {
@@ -56,7 +56,7 @@ pulsar_scenedb::pulsar_reflection::inventory::submit! {
 
 /// How a sprite takes in its loaded (or failed) image.
 pub fn bind_sprite_texture(sprite: &mut SpriteComponent, view: &pulsar_scenedb::AssetView) {
-    helio_component::texture_assets::bind_texture(
+    helio_textures::texture_assets::bind_texture(
         &mut sprite.image,
         &sprite.texture,
         view,

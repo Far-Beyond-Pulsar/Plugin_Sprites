@@ -80,7 +80,7 @@ fn sprite2d_dispatch(mirror: &GpuMirrorHandle, row: u32, data: *const (), is_new
     // `ComponentId`, with a pointer to a live value.
     let sprite = unsafe { &*(data as *const Sprite2DComponent) };
     let slot = if sprite.enabled {
-        helio_component::texture_assets::texture_slot(
+        helio_textures::texture_assets::texture_slot(
             &sprite.image,
             &sprite.texture,
             sprite.texture_options(),
@@ -125,7 +125,7 @@ fn collect_sprite2d_handles(
     // SAFETY: SceneDB reaches this only through `Sprite2DComponent`'s own
     // `ComponentId`, with a pointer to a live value.
     let sprite = unsafe { &*(value as *const Sprite2DComponent) };
-    helio_component::texture_assets::collect_texture(&sprite.texture, out);
+    helio_textures::texture_assets::collect_texture(&sprite.texture, out);
 }
 
 pulsar_scenedb::pulsar_reflection::inventory::submit! {
@@ -137,7 +137,7 @@ pulsar_scenedb::pulsar_reflection::inventory::submit! {
 
 /// How a 2D sprite takes in its loaded (or failed) image.
 pub fn bind_sprite2d_texture(sprite: &mut Sprite2DComponent, view: &pulsar_scenedb::AssetView) {
-    helio_component::texture_assets::bind_texture(
+    helio_textures::texture_assets::bind_texture(
         &mut sprite.image,
         &sprite.texture,
         view,
@@ -148,7 +148,7 @@ pub fn bind_sprite2d_texture(sprite: &mut Sprite2DComponent, view: &pulsar_scene
 /// Registers how a 2D sprite takes in a loaded image.
 pub fn register_sprite2d_texture_binding() {
     pulsar_scenedb::register_binding::<Sprite2DComponent>(
-        helio_component::texture_assets::TEXTURE_ASSET_KIND,
+        helio_textures::texture_assets::TEXTURE_ASSET_KIND,
         bind_sprite2d_texture,
     );
 }
