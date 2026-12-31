@@ -246,7 +246,7 @@ impl TileSetEditor {
             .set
             .to_json()
             .and_then(|text| {
-                engine_fs::virtual_fs::write_file(&self.path, text.as_bytes())
+                engine_fs::virtual_fs::save_file(&self.path, text.as_bytes())
                     .map_err(|error| error.to_string())
             })
             .err();
