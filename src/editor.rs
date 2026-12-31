@@ -70,6 +70,12 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         order: 16,
         make: || Box::new(tile_paint::TilePaintMode),
     });
+    p.add(ToolModeRegistration {
+        origin: p.origin(),
+        id: "sprites.tile_paint_start",
+        order: 16,
+        make: || Box::new(tile_paint::TilePaintStart),
+    });
     p.add(plugin_manager::PluginEditorProvider {
         origin: p.origin(),
         id: tile_set_editor::TILE_SET_PROVIDER_ID,

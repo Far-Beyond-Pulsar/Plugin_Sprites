@@ -15,7 +15,7 @@ use sprites_component::{CellWrite, FLIP_X, FLIP_Y, Tilemap2DComponent, cell_of, 
 use ui_level_editor::commands::{CommandResult, SceneCommand, execute_command};
 use ui_level_editor::extend::ExtensionCommand;
 use ui_level_editor::scene_edit::objects;
-use ui_level_editor::tool_modes::EditorCommand;
+use ui_level_editor::tool_modes::{EditorCommand, ToolWidget, ToolWidgetEdit};
 use ui_level_editor::{
     LevelEditorState, ModePanelContext, OverlayDepth, OverlayLine, PointerKind, StatusReadout,
     ToolMode, ToolModeContext, ToolModeId, ToolOverlay, ToolPointerEvent, ToolPointerResult,
@@ -460,6 +460,11 @@ impl ToolMode for TilePaintMode {
         TILE_PAINT_MODE
     }
 
+    // Entered from the selected tilemap ([`TilePaintStart`]), not the picker.
+    fn listed(&self) -> bool {
+        false
+    }
+
     fn label(&self) -> String {
         t!("Sprites.TilePaint.Mode").to_string()
     }
@@ -585,6 +590,67 @@ impl ToolMode for TilePaintMode {
 
     fn on_command(&mut self, command: EditorCommand, ctx: &mut ToolModeContext) -> bool {
         command == EditorCommand::Cancel && cancel(ctx.state)
+    }
+
+    fn clone_box(&self) -> Box<dyn ToolMode> {
+        Box::new(*self)
+    }
+}
+
+/// The toolbar button a selected tilemap has in Level Edit, which enters
+/// [`TilePaintMode`].
+#[derive(Clone, Copy, Default)]
+pub struct TilePaintStart;
+
+impl ToolMode for TilePaintStart {
+    fn id(&self) -> ToolModeId {
+        ToolModeId("sprites.tile_paint_start")
+    }
+
+    fn label(&self) -> String {
+        t!("Sprites.TilePaint.Start").to_string()
+    }
+
+    fn icon(&self) -> ui::IconName {
+        ui::IconName::ViewGrid
+    }
+
+    fn description(&self) -> String {
+        t!("Sprites.TilePaint.Description").to_string()
+    }
+
+    fn listed(&self) -> bool {
+        false
+    }
+
+    fn applies_to_selection(&self, state: &LevelEditorState) -> bool {
+        selected_tilemap(state).is_some()
+    }
+
+    fn on_mode_entered(&mut self, _: &mut ToolModeContext) {}
+
+    fn on_mode_exited(&mut self, _: &mut ToolModeContext) {}
+
+    fn toolbar_controls(&self, _: &ToolModeContext) -> Vec<ToolWidget> {
+        vec![ToolWidget::Action {
+            id: "sprites.paint_tiles",
+            label: self.label(),
+        }]
+    }
+
+    fn on_widget(&mut self, edit: &ToolWidgetEdit, ctx: &mut ToolModeContext) {
+        if matches!(
+            edit,
+            ToolWidgetEdit::Invoke {
+                id: "sprites.paint_tiles"
+            }
+        ) {
+            ctx.state.editor.requested_tool_mode = Some(TILE_PAINT_MODE);
+        }
+    }
+
+    fn on_pointer(&mut self, _: &ToolPointerEvent, _: &mut ToolModeContext) -> ToolPointerResult {
+        ToolPointerResult::PassThrough
     }
 
     fn clone_box(&self) -> Box<dyn ToolMode> {
