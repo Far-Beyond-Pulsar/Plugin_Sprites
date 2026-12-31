@@ -98,7 +98,7 @@ impl Sprite2DComponent {
     fn drawn_at(&self, point: glam::Vec2) -> Option<bool> {
         let image = self
             .image
-            .image_for(helio_component::texture_assets::texture_asset_id_of(
+            .image_for(helio_textures::texture_assets::texture_asset_id_of(
                 &self.texture,
             ))?;
         let mask = mask_of(image.source())?;

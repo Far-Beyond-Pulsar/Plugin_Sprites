@@ -4,7 +4,7 @@
 use engine_backend::scene::helio_bridge::SceneRowsRegistration;
 use engine_backend::subsystems::render::RenderFeatureRegistration;
 use helio_component::asset_component::AssetReloadRegistration;
-use helio_component::texture_assets::TextureBindingRegistration;
+use helio_textures::texture_assets::TextureBindingRegistration;
 use ui_types_common::AssetKind;
 
 /// The overlay's settings from the project's `sprites` settings.

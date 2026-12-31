@@ -8,8 +8,8 @@
 use super::*;
 use crate::Sprite2DSourceRow;
 
-use helio_component::cooked_texture::TextureUse;
-use helio_component::texture_assets::{LoadedTexture, resident_slot_staged, texture_asset_id};
+use helio_textures::cooked_texture::TextureUse;
+use helio_textures::texture_assets::{LoadedTexture, resident_slot_staged, texture_asset_id};
 use pulsar_scenedb::gpu::{
     GpuMirrorHandle, SceneGpuStore, clear_derived_row, structural_content_id, write_derived_row,
 };

@@ -38,7 +38,7 @@ fn sprite_dispatch(mirror: &GpuMirrorHandle, row: u32, data: *const (), is_new_i
     // `ComponentId`, with a pointer to a live value.
     let sprite = unsafe { &*(data as *const SpriteComponent) };
     let slot = if sprite.enabled {
-        helio_component::texture_assets::texture_slot(
+        helio_textures::texture_assets::texture_slot(
             &sprite.image,
             &sprite.texture,
             sprite.texture_options(),
@@ -77,7 +77,7 @@ pulsar_scenedb::pulsar_reflection::inventory::submit! {
 /// Registers how a sprite takes in a loaded image.
 pub fn register_texture_binding() {
     pulsar_scenedb::register_binding::<SpriteComponent>(
-        helio_component::texture_assets::TEXTURE_ASSET_KIND,
+        helio_textures::texture_assets::TEXTURE_ASSET_KIND,
         bind_sprite_texture,
     );
     register_sprite2d_texture_binding();
