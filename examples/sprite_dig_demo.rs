@@ -379,9 +379,9 @@ fn pack_atlas(images: Vec<(String, RgbaImage)>) -> (RgbaImage, HashMap<String, P
 
 // ── Sheet slicer ─────────────────────────────────────────────────────────
 //
-// The new pack ships art as multi-frame *sheets*: a hero with
+// The art (drawn by `tools/make_sprites.py`) is in multi-frame *sheets*: a hero with
 // idle/run/attack/jump/dead strips, boar/bee/snail mobs, a 16px terrain
-// tileset, and hand-composed building/hive/rock/tree tiles. `slice_sheets`
+// tileset and tree tiles. `slice_sheets`
 // cuts every sheet into individual sprites *before* `pack_atlas` shelves
 // them. Frames in a shared animation `group` are normalized to one common
 // box (union of every frame's opaque bounds — centered horizontally,
@@ -444,8 +444,7 @@ enum SliceSpec {
     Skip,
 }
 
-/// Cell geometry / crop regions for every sheet in the pack, derived by
-/// pixel-gutter analysis of `assets/sprites/` (see the demo's analysis).
+/// Cell geometry / crop regions for every sheet, as `tools/make_sprites.py` draws them.
 fn slice_spec(path: &str) -> SliceSpec {
     use SliceSpec::*;
     match path {
@@ -600,15 +599,12 @@ fn slice_spec(path: &str) -> SliceSpec {
         },
         // ── Hand-composed tiles. ──────────────────────────────────────────
         // Tree-Assets.png (336×400): right column only — four bush variants.
-        // The left cave-dressing cluster is no longer used.
         "Assets/Tree-Assets" => Rects(&[
             ("bush_a", (210, 5, 124, 86)),
             ("bush_b", (210, 101, 124, 86)),
             ("bush_c", (210, 197, 124, 86)),
             ("bush_d", (210, 293, 124, 86)),
         ]),
-        // Buildings.png, Hive.png, Interior-01.png, Props-Rocks.png — not used.
-        "Assets/Buildings" | "Assets/Hive" | "Assets/Interior-01" | "Assets/Props-Rocks" => Skip,
         // cabin.png (408×201): single standalone cabin with lit windows.
         // Full content fills the sheet — no transparent margins.
         "cabin" => Single("cabin"),
