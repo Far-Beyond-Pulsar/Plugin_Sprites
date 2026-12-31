@@ -660,7 +660,7 @@ impl SpriteBatchPass {
         };
 
         let pipeline = helio_core::shader::create_render_pipeline(
-            &device,
+            device,
             wgpu::RenderPipelineDescriptor {
                 label: Some("Sprite Batch Pipeline"),
                 layout: Some(&pipeline_layout),

@@ -121,10 +121,8 @@ struct GpuEmitter {
 // Emitters: `cabin` windows emit warm amber light.
 const LIGHT_EMITTER_NAMES: &[&str] = &["cabin"];
 
-fn emitter_style(name: &str) -> ([f32; 3], f32) {
-    match name {
-        _ => ([1.0, 0.70, 0.30], 180.0), // cabin: warm amber window glow
-    }
+fn emitter_style(_name: &str) -> ([f32; 3], f32) {
+    ([1.0, 0.70, 0.30], 180.0)
 }
 
 // Slice names resolved by `slice_sheets` at startup: `/` keys reference an
@@ -846,7 +844,7 @@ fn lay_row(
 /// random step in `step`. Used *within* one themed zone (a forest band, a
 /// mining band, a monster den) rather than across the whole world, so each
 /// category stays visually grouped where it thematically belongs.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn scatter_band(
     scene: &mut SceneInputAdapter,
     atlas: &HashMap<String, PackedSprite>,
@@ -972,7 +970,7 @@ fn place_tree(
 }
 
 /// Scatters trees from `base_names` across `[col_start, col_end)` using `place_tree`.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn scatter_trees(
     scene: &mut SceneInputAdapter,
     atlas: &HashMap<String, PackedSprite>,
@@ -1240,7 +1238,7 @@ impl ApplicationHandler for App {
         let stone_uv = atlas["tile_6_1"].uv;
         let water_uv = atlas["tile_17_3"].uv;
         let mut objects: HashMap<SpriteHandle, Breakable> = HashMap::new();
-        let mut occupancy_words = vec![0u32; ((OCC_COLS * OCC_ROWS + 31) / 32) as usize];
+        let mut occupancy_words = vec![0u32; (OCC_COLS * OCC_ROWS).div_ceil(32) as usize];
         let mark_occupied = |pos: [f32; 2], words: &mut [u32]| {
             if let Some((c, r)) = occ_cell(pos) {
                 let idx = occ_index(c, r);
@@ -1260,7 +1258,7 @@ impl ApplicationHandler for App {
         const DIRT_LAYERS: i32 = 3;
         for col in 0..WORLD_COLS {
             let top = surface_top_world_y(col);
-            let in_lake = col >= LAKE_START && col < LAKE_END;
+            let in_lake = (LAKE_START..LAKE_END).contains(&col);
             let jitter = 0.92 + hash01(col as u32 * 7 + 1) * 0.16;
             let pos = [col as f32 * TILE, top - TILE * 0.5];
             let (surface_uv, surface_name) = if in_lake {
@@ -1774,43 +1772,38 @@ impl ApplicationHandler for App {
                         }
                     }
                 }
-                (MouseButton::Right, ElementState::Pressed) => {
-                    if !state.hotbar.is_empty() {
-                        let world = world_from_screen(
-                            state.mouse_pos,
-                            state.window_size,
-                            state.camera_center,
-                        );
-                        let sel = state.hotbar_selected.min(state.hotbar.len() - 1);
-                        let (name, uv, w, h) = {
-                            let s = &state.hotbar[sel];
-                            (s.name.clone(), s.uv, s.w, s.h)
-                        };
-                        let snapped = [(world[0] / TILE).round() * TILE, world[1]];
-                        let atlas_layer = state.atlas_layer;
-                        let handle = state.scene.insert_sprite(
-                            SpriteInstance::new(snapped, [w, h])
-                                .with_uv_rect(uv)
-                                .with_depth(0.2)
-                                .with_atlas_layer(atlas_layer),
-                        );
-                        state.objects.insert(
-                            handle,
-                            Breakable {
-                                pos: snapped,
-                                size: [w, h],
-                                depth: 0.2,
-                                name,
-                                terrain_cell: None,
-                            },
-                        );
-                        state.hotbar[sel].count -= 1;
-                        if state.hotbar[sel].count == 0 {
-                            let removed = state.hotbar.remove(sel);
-                            state.scene.remove_sprite(removed.handle);
-                            if state.hotbar_selected >= state.hotbar.len() {
-                                state.hotbar_selected = state.hotbar.len().saturating_sub(1);
-                            }
+                (MouseButton::Right, ElementState::Pressed) if !state.hotbar.is_empty() => {
+                    let world =
+                        world_from_screen(state.mouse_pos, state.window_size, state.camera_center);
+                    let sel = state.hotbar_selected.min(state.hotbar.len() - 1);
+                    let (name, uv, w, h) = {
+                        let s = &state.hotbar[sel];
+                        (s.name.clone(), s.uv, s.w, s.h)
+                    };
+                    let snapped = [(world[0] / TILE).round() * TILE, world[1]];
+                    let atlas_layer = state.atlas_layer;
+                    let handle = state.scene.insert_sprite(
+                        SpriteInstance::new(snapped, [w, h])
+                            .with_uv_rect(uv)
+                            .with_depth(0.2)
+                            .with_atlas_layer(atlas_layer),
+                    );
+                    state.objects.insert(
+                        handle,
+                        Breakable {
+                            pos: snapped,
+                            size: [w, h],
+                            depth: 0.2,
+                            name,
+                            terrain_cell: None,
+                        },
+                    );
+                    state.hotbar[sel].count -= 1;
+                    if state.hotbar[sel].count == 0 {
+                        let removed = state.hotbar.remove(sel);
+                        state.scene.remove_sprite(removed.handle);
+                        if state.hotbar_selected >= state.hotbar.len() {
+                            state.hotbar_selected = state.hotbar.len().saturating_sub(1);
                         }
                     }
                 }

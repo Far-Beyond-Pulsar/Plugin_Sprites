@@ -133,7 +133,7 @@ impl SpriteSimulatePass {
             immediate_size: 0,
         });
         let pipeline = helio_core::shader::create_compute_pipeline(
-            &device,
+            device,
             wgpu::ComputePipelineDescriptor {
                 label: Some("Sprite Simulate Pipeline"),
                 layout: Some(&pl),

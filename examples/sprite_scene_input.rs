@@ -34,7 +34,7 @@ impl SceneInputAdapter {
         });
         let mut scene_db = SceneDb::new();
         let ctx = pulsar_scenedb::gpu::EngineGpuContext::new(device.clone(), queue.clone());
-        let mut gpu_store = pulsar_scenedb::gpu::SceneGpuStore::new(
+        let gpu_store = pulsar_scenedb::gpu::SceneGpuStore::new(
             &ctx,
             pulsar_scenedb::gpu::SceneGpuConfig {
                 classes: Vec::new(),
@@ -43,7 +43,7 @@ impl SceneInputAdapter {
             },
         );
         // Keep the SceneDB-backed sprite storage growable while retaining the demo's established initial pool size.
-        SpriteComponent::register_gpu_columns_growable(&mut gpu_store, 4096, ctx.device());
+        SpriteComponent::register_gpu_columns_growable(&gpu_store, 4096, ctx.device());
         let gpu_store = Arc::new(gpu_store);
         scene_db
             .world
