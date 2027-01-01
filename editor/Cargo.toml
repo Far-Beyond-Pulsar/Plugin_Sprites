@@ -25,6 +25,9 @@ engine_backend = { workspace = true }
 # serialized from the class so the file's schema is the class's.
 helio_component = { workspace = true }
 serde_json = { workspace = true }
+# Cooking a file is a Nebula job.
+pulsar_nebula = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 # The tile set file type and its editor.
 plugin_manager = { workspace = true }
 plugin_editor_api = { workspace = true, features = ["editor"] }
@@ -35,3 +38,6 @@ image = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile = { workspace = true }
