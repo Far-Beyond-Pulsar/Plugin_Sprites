@@ -1,13 +1,32 @@
-# Plugin_Sprites
+# Sprites
 
-2D sprites drawn over the scene: their component, rows, image binding and the renderer feature that culls, batches and draws them.
+Make 2D games with sprites and tilemaps in 2D levels.
+
+## Getting started
+
+1. In **Files**, right-click and create a **Pulsar 2D Level**.
+2. Add a **2D World Sprite** or a **Tilemap** from the **Create** menu.
+3. For a tilemap, create a **Tile Set** in Files, then use **Paint Tiles** in the level toolbar.
+
+A 3D level does not draw tilemaps or 2D world sprites.
+
+## What you need
+
+Pulsar. The plugin comes with the engine and is on by default, so there is nothing to install. A project can turn it off in its `Pulsar.toml`:
+
+```toml
+[plugins]
+"pulsar.sprites" = false
+```
+
+## For developers
 
 `pulsar.sprites` ("Sprites") is a plugin of
 [Pulsar-Native](https://github.com/Far-Beyond-Pulsar/Pulsar-Native), the engine and editor that renders with
 [Helio](https://github.com/Far-Beyond-Pulsar/Helio). Pulsar-Native vendors this repository as a git submodule
 at `plugins/vendor/sprites`.
 
-## What it owns
+### What it owns
 
 Every object kind is a plugin. A plugin owns its SceneDB components (their
 data and scriptable methods; the editor calls the same methods scripts do),
@@ -46,7 +65,7 @@ integration tests (`tests/`) link the root, as a game does.
 - **Its standalone hosts also compose**: `helio-pass-gi` (gi); `helio-light-host` (lights); `helio-mesh-host` (meshes); `helio-pass-sky` (sky) (demos and GPU tests
   draw a whole scene; the plugin itself does not depend on these).
 
-## Building and testing
+### Building and testing
 
 Like [Plugin_Physics](https://github.com/Far-Beyond-Pulsar/Plugin_Physics), this plugin's crates are members
 of Pulsar-Native's workspace: their dependencies are `workspace = true`, and
@@ -70,7 +89,7 @@ dependency-first: merge here, re-pin `plugins/vendor/sprites` in Pulsar-Native t
 this repository's `main`, then merge the Pulsar-Native PR (Pulsar-Native's
 `.agents/CRATES.md`, "Submodule pins").
 
-## Architecture
+### Architecture
 
 - [Every object kind is a plugin](https://github.com/Far-Beyond-Pulsar/Helio/blob/main/docs/architecture/plugin-migration.md): the
   rule, what Helio is, the plugin table and the "As built" notes of each
@@ -86,6 +105,6 @@ History before 2026-11-02 (when the plugin moved into Pulsar-Native) is in
 Helio's repository; this repository's history starts with that move
 (`git subtree split` of `plugins/vendor/sprites`).
 
-## License
+### License
 
 MPL-2.0, as the rest of Pulsar (`LICENSE`).
