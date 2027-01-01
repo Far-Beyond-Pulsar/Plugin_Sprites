@@ -51,6 +51,7 @@ impl SceneInputAdapter {
                 gpu_store,
                 queue.clone(),
             ));
+        #[cfg(feature = "scenedb-inspector")]
         scenedb_inspector_agent::install_world(&mut scene_db.world);
         Self {
             device,
