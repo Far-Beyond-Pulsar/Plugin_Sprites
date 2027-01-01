@@ -230,3 +230,27 @@ mod tests {
         assert_eq!(spaced.grid([36, 18]), [2, 1]);
     }
 }
+
+#[cfg(test)]
+mod damaged_files {
+    use super::*;
+
+    #[test]
+    fn damaged_copies_of_a_tile_set_never_crash_the_reader() {
+        let valid = TileSet {
+            image: "tiles.png".into(),
+            solid: BTreeSet::from([1, 4]),
+            ..Default::default()
+        }
+        .to_json()
+        .unwrap()
+        .into_bytes();
+        let mut damaged = pulsar_fuzz::json(&valid);
+        damaged.extend(pulsar_fuzz::bytes(&valid, 200));
+        pulsar_fuzz::survives(&damaged, |file| {
+            if let Ok(set) = TileSet::from_json(&String::from_utf8_lossy(file)) {
+                let _ = set.to_json();
+            }
+        });
+    }
+}
