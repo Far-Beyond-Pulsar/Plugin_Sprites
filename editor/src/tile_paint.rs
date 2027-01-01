@@ -23,6 +23,8 @@ use ui_level_editor::{
 
 use engine_backend::scene::SceneWorldExt;
 
+use crate::level2d::draws_2d_world;
+
 pub const TILE_PAINT_MODE: ToolModeId = ToolModeId("sprites.tile_paint");
 
 const CURSOR_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 0.9];
@@ -480,6 +482,12 @@ impl ToolMode for TilePaintMode {
     }
 
     fn status(&self, ctx: &ToolModeContext) -> Option<StatusReadout> {
+        if !draws_2d_world(ctx.state) {
+            return Some(StatusReadout {
+                text: t!("Sprites.TilePaint.NotDrawnTitle").to_string(),
+                tooltip: Some(t!("Sprites.TilePaint.NotDrawn").to_string()),
+            });
+        }
         let text = if selected_tilemap(ctx.state).is_none() {
             t!("Sprites.TilePaint.NoTilemap").to_string()
         } else {

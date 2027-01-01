@@ -76,6 +76,17 @@ pub fn render_pipeline() -> String {
         .unwrap_or_default()
 }
 
+/// Whether the open level runs the 2D world's pipeline, the one that draws
+/// tilemaps and 2D sprites. A 3D level draws neither, though its tilemaps can
+/// still be painted. `true` while the level is being read and nobody knows yet.
+pub fn draws_2d_world(state: &ui_level_editor::LevelEditorState) -> bool {
+    use engine_backend::subsystems::render::helio_renderer::pipelines::migrate_pipeline_id;
+    state
+        .scene
+        .render_pipeline()
+        .is_none_or(|named| named.map(migrate_pipeline_id).unwrap_or_default() == render_pipeline())
+}
+
 /// The file type's icon.
 pub fn icon() -> ui::IconName {
     ui::IconName::Map

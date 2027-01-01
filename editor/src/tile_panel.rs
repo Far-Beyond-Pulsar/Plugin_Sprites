@@ -14,13 +14,21 @@ use ui::{
 use ui_common::chrome;
 use ui_level_editor::LevelEditorState;
 
+use crate::level2d::draws_2d_world;
 use crate::tile_grid::{TileMark, tile_grid};
 use crate::tile_paint::{PaintTool, TilePaint, selected_tilemap};
 
 type SharedState = Arc<parking_lot::RwLock<LevelEditorState>>;
 
 /// What the panel shows, as far as it can change.
-type Signature = (u64, u64, Vec<String>, (PaintTool, u32, bool, bool), u64);
+type Signature = (
+    u64,
+    u64,
+    Vec<String>,
+    (PaintTool, u32, bool, bool),
+    u64,
+    bool,
+);
 
 pub struct TilePalettePanel {
     state: SharedState,
@@ -57,6 +65,7 @@ impl TilePalettePanel {
             state.scene.selected_objects(),
             (brush.tool, brush.tile, brush.flip_x, brush.flip_y),
             version,
+            draws_2d_world(&state),
         )
     }
 
@@ -199,10 +208,18 @@ impl Render for TilePalettePanel {
                 |brush| brush.flip_y = !brush.flip_y,
                 cx,
             ));
+        let not_drawn = (!draws_2d_world(&self.state.read())).then(|| {
+            chrome::message(
+                chrome::Severity::Warning,
+                t!("Sprites.TilePaint.NotDrawn").to_string(),
+                cx,
+            )
+        });
         v_flex()
             .size_full()
             .bg(cx.theme().background)
             .child(chrome::stacked_header(cx).child(tools).child(flips))
+            .children(not_drawn)
             .child(
                 v_flex()
                     .id("tile-palette")
