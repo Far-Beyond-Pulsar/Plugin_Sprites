@@ -23,6 +23,7 @@ Sprites.World2D.MissingNote: "このレベルは既定の背景とグリッド�
 Sprites.World2D.Create: "背景とグリッドを設定"
 Sprites.Menu.Tilemap: "タイルマップ"
 Sprites.TilePaint.Mode: "タイルペイント"
+Sprites.TilePaint.Start: "タイルを塗る"
 Sprites.TilePaint.Description: "選択中のタイルマップのセルを塗る"
 Sprites.TilePaint.Brush: "ブラシ"
 Sprites.TilePaint.Erase: "消しゴム"

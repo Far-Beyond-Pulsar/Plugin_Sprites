@@ -23,6 +23,7 @@ Sprites.World2D.MissingNote: "Este nivel dibuja el fondo y la cuadrícula predet
 Sprites.World2D.Create: "Definir fondo y cuadrícula"
 Sprites.Menu.Tilemap: "Mapa de mosaicos"
 Sprites.TilePaint.Mode: "Pintar mosaicos"
+Sprites.TilePaint.Start: "Pintar casillas"
 Sprites.TilePaint.Description: "Pintar las celdas del mapa de mosaicos seleccionado"
 Sprites.TilePaint.Brush: "Pincel"
 Sprites.TilePaint.Erase: "Borrar"

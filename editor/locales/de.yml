@@ -23,6 +23,7 @@ Sprites.World2D.MissingNote: "Dieses Level zeichnet Standardhintergrund und -ras
 Sprites.World2D.Create: "Hintergrund und Raster festlegen"
 Sprites.Menu.Tilemap: "Kachelkarte"
 Sprites.TilePaint.Mode: "Kacheln malen"
+Sprites.TilePaint.Start: "Kacheln malen"
 Sprites.TilePaint.Description: "Zellen der ausgewählten Kachelkarte bemalen"
 Sprites.TilePaint.Brush: "Pinsel"
 Sprites.TilePaint.Erase: "Radierer"

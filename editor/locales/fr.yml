@@ -23,6 +23,7 @@ Sprites.World2D.MissingNote: "Ce niveau dessine l'arrière-plan et la grille par
 Sprites.World2D.Create: "Définir l'arrière-plan et la grille"
 Sprites.Menu.Tilemap: "Carte de tuiles"
 Sprites.TilePaint.Mode: "Peindre des tuiles"
+Sprites.TilePaint.Start: "Peindre les tuiles"
 Sprites.TilePaint.Description: "Peindre les cellules de la carte de tuiles sélectionnée"
 Sprites.TilePaint.Brush: "Pinceau"
 Sprites.TilePaint.Erase: "Gomme"
