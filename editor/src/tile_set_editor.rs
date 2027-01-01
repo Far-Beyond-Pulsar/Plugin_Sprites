@@ -11,7 +11,10 @@ use gpui::*;
 use plugin_editor_api::file_types::{CookOutput, CookedFile};
 use plugin_editor_api::*;
 use plugin_manager::{BuiltinEditorProvider, EditorContext};
+use pulsar_nebula::proto::LaneKind;
+use pulsar_nebula::{Builder, JobContext, Resources};
 use rust_i18n::t;
+use serde::{Deserialize, Serialize};
 use sprites_component::{TILE_SET_EXTENSION, TileSet, tile_set_file};
 use ui::{
     ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt as _,
@@ -35,26 +38,65 @@ fn icon() -> IconName {
     IconName::ViewGrid
 }
 
-/// The file type's cook: the image is rewritten to where the package holds it
-/// (under `assets/`) and returned so the packer ships it.
-fn cook(context: &CookContext<'_>) -> Result<CookOutput, String> {
-    let shown = context.source_path.display();
-    let text = engine_fs::virtual_fs::read_to_string(context.source_path)
-        .map_err(|error| format!("could not read '{shown}': {error}"))?;
-    let mut set = TileSet::from_json(&text).map_err(|error| format!("'{shown}': {error}"))?;
+/// A tile set file's text, and what its paths are read against.
+#[derive(Serialize, Deserialize)]
+struct CookInput {
+    project_root: PathBuf,
+    content_path: PathBuf,
+    text: String,
+}
+
+pub const COOK_BUILDER: &str = "sprites.cook_tile_set";
+
+/// The builder, as the plugin's root registers it.
+pub const fn cook_builder(origin: &'static str) -> Builder {
+    Builder {
+        origin,
+        id: COOK_BUILDER,
+        version: 1,
+        lane: LaneKind::Cpu,
+        build: cook_build,
+    }
+}
+
+static COOK: Builder = cook_builder(env!("CARGO_PKG_NAME"));
+
+fn cook_build(_: &JobContext<'_>, _: &Resources, input: &[u8]) -> Result<Vec<u8>, String> {
+    let input: CookInput = pulsar_nebula::decode(input)?;
+    pulsar_nebula::encode(&transform(input)?)
+}
+
+/// The image is rewritten to where the package holds it (under `assets/`) and
+/// returned so the packer ships it.
+fn transform(input: CookInput) -> Result<CookOutput, String> {
+    let mut set = TileSet::from_json(&input.text)?;
     let mut images = Vec::new();
     if !set.image.is_empty() {
-        let image = project_path(context.project_root, Path::new(&set.image));
+        let image = project_path(&input.project_root, Path::new(&set.image));
         set.image = format!("assets/{}", image.strip_prefix("assets/").unwrap_or(&image));
         images.push(image);
     }
     Ok(CookOutput::new(
         vec![CookedFile {
-            path: context.content_path.to_path_buf(),
+            path: input.content_path,
             bytes: set.to_json()?.into_bytes(),
         }],
         images,
     ))
+}
+
+/// The file type's cook: a Nebula job, here or on the cluster.
+fn cook(context: &CookContext<'_>) -> Result<CookOutput, String> {
+    let shown = context.source_path.display();
+    let text = engine_fs::virtual_fs::read_to_string(context.source_path)
+        .map_err(|error| format!("could not read '{shown}': {error}"))?;
+    let input = CookInput {
+        project_root: context.project_root.to_path_buf(),
+        content_path: context.content_path.to_path_buf(),
+        text,
+    };
+    let title = format!("Cook {}", context.content_path.display());
+    pulsar_nebula::call(&COOK, title, &input).map_err(|error| format!("'{shown}': {error}"))
 }
 
 /// `path` as a project path, with `/`.
@@ -452,5 +494,41 @@ impl Render for TileSetEditor {
                     .p_3()
                     .child(h_flex().gap_4().items_start().child(fields).children(grid)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: gpui's has a `test` of its own.
+    use std::path::Path;
+
+    use plugin_editor_api::CookContext;
+
+    use super::{TileSet, cook};
+
+    #[test]
+    fn a_packaged_tile_set_names_the_image_the_package_ships() {
+        let project = tempfile::tempdir().unwrap();
+        let source = project.path().join("ground.tileset");
+        let set = TileSet {
+            image: "art/ground.png".into(),
+            ..Default::default()
+        };
+        engine_fs::virtual_fs::write_file(&source, set.to_json().unwrap().as_bytes()).unwrap();
+
+        let cooked = cook(&CookContext {
+            project_root: project.path(),
+            source_path: &source,
+            content_path: Path::new("assets/ground.tileset"),
+            optimization: Default::default(),
+        })
+        .unwrap();
+
+        assert_eq!(cooked.dependencies, ["art/ground.png"]);
+        let text = String::from_utf8(cooked.files[0].bytes.clone()).unwrap();
+        assert_eq!(
+            TileSet::from_json(&text).unwrap().image,
+            "assets/art/ground.png"
+        );
     }
 }

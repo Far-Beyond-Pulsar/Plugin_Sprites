@@ -8,6 +8,8 @@ use ui_level_editor::extend::{
 
 /// Everything the sprites plugin registers for the editor.
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
+    // Packaging cooks a tile set as a Nebula job.
+    p.add(tile_set_editor::cook_builder(p.origin()));
     // ── Level editor ────────────────────────────────────────────────────────
 
     // The 2D level: a `.level2d` the level editor opens in the front
