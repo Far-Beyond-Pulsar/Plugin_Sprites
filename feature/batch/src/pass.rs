@@ -4,7 +4,7 @@ use crate::WorldGrid;
 use bytemuck::{Pod, Zeroable};
 use helio_core::frame_values::{EditorGuides, EDITOR_GUIDES};
 use helio_core::graph::ports::{Access, Buffer, Io, Opt, Port, PortDecl, Texture, Value};
-use helio_core::graph::DescriptorContext;
+use helio_core::graph::{host, DescriptorContext};
 use helio_core::{BufferContract, PassContext, PortReads, PrepareContext, RenderPass, Result};
 use helio_frame_api::canvas::LIT_MASK;
 use helio_frame_api::gbuffer;
@@ -421,9 +421,23 @@ impl SpriteControl {
     }
 }
 
-/// What a batcher reads and writes besides its target, by what it is for.
+/// How a batcher uses the frame's target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TargetUse {
+    /// Draws over what is there: the overlay.
+    #[default]
+    Over,
+    /// Clears it and draws: a world's background.
+    Clear,
+    /// Draws elsewhere (the lit mask) or nowhere (feedback).
+    Unused,
+}
+
+/// What a batcher reads and writes, by what it is for.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BatchShape {
+    /// The frame's target, which the graph must know the pass draws.
+    pub target: TargetUse,
     /// The scene's texture table: every scene variant.
     pub table: bool,
     /// The world's settings and the editor's guides, for the grid.
@@ -449,6 +463,16 @@ pub struct BatchPorts {
 
 impl BatchPorts {
     pub fn declare(io: &mut Io, rows: BufferContract<SpriteRow>, shape: BatchShape) -> Self {
+        // Drawn through `DescriptorContext::target`, so no handle is kept.
+        match shape.target {
+            TargetUse::Over => {
+                let _ = io.host_target("target", host::TARGET);
+            }
+            TargetUse::Clear => {
+                let _ = io.host_write("target", host::TARGET);
+            }
+            TargetUse::Unused => {}
+        }
         Self {
             rows: io.scene(rows),
             table: shape
@@ -877,7 +901,6 @@ impl SpriteBatchPass {
     /// Draws `layer` instead of the overlay's sprites (see [`SpriteLayer`]).
     pub fn with_layer(mut self, layer: SpriteLayer) -> Self {
         self.rows = layer.rows;
-        self.redeclare();
         self.follows_view = layer.world;
         self.clear_color = layer.clear.map(|[r, g, b, a]| wgpu::Color {
             r: f64::from(r),
@@ -885,6 +908,7 @@ impl SpriteBatchPass {
             b: f64::from(b),
             a: f64::from(a),
         });
+        self.redeclare();
         self
     }
 
@@ -1033,6 +1057,13 @@ impl SpriteBatchPass {
     /// What this pass's ports are, from what it has become.
     fn redeclare(&mut self) {
         let shape = BatchShape {
+            target: if self.lit_mask || self.is_feedback() {
+                TargetUse::Unused
+            } else if self.clear_color.is_some() {
+                TargetUse::Clear
+            } else {
+                TargetUse::Over
+            },
             table: self.scene_overlay.is_some(),
             grid: self.grid.is_some(),
             lit_mask: self.lit_mask,
