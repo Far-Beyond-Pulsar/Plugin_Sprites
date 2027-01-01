@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use ui_common::document_io::Seen;
 
 use gpui::*;
 use plugin_editor_api::file_types::{CookOutput, CookedFile};
@@ -151,10 +152,17 @@ pub struct TileSetEditor {
     fields: Vec<Entity<InputState>>,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
+    /// The last write failed: the file lacks what is shown.
+    unwritten: bool,
+    /// What the file held when it was last read or written here.
+    seen: Seen,
+    me: WeakEntity<Self>,
 }
 
 impl TileSetEditor {
     fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let seen = Seen::default();
+        seen.note_file(&path);
         let read = engine_fs::virtual_fs::read_to_string(&path)
             .map_err(|error| error.to_string())
             .and_then(|text| TileSet::from_json(&text));
@@ -184,6 +192,9 @@ impl TileSetEditor {
             })
             .collect();
         let mut editor = Self {
+            unwritten: false,
+            seen,
+            me: cx.weak_entity(),
             path,
             unreadable: error.is_some(),
             error,
@@ -247,9 +258,12 @@ impl TileSetEditor {
             .to_json()
             .and_then(|text| {
                 engine_fs::virtual_fs::save_file(&self.path, text.as_bytes())
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| error.to_string())?;
+                self.seen.note(text.as_bytes());
+                Ok(())
             })
             .err();
+        self.unwritten = self.error.is_some();
         cx.notify();
     }
 
@@ -336,6 +350,28 @@ impl Panel for TileSetEditor {
 
     fn panel_file_path(&self, _: &App) -> Option<PathBuf> {
         Some(self.path.clone())
+    }
+
+    fn tab_unsaved(&self, _: &App) -> bool {
+        self.unwritten
+    }
+
+    fn can_save_tab(&self, _: &App) -> bool {
+        !self.unreadable
+    }
+
+    fn save_tab(&mut self, _: &mut Window, cx: &mut App) -> ui::dock::SaveTab {
+        ui_common::document_io::save_later(self.me.clone(), cx, |editor, cx| {
+            let written = editor
+                .set
+                .to_json()
+                .and_then(|text| editor.seen.check(&editor.path, text.as_bytes()))
+                .and_then(|()| {
+                    editor.save(cx);
+                    editor.error.clone().map_or(Ok(()), Err)
+                });
+            Task::ready(written)
+        })
     }
 
     fn title(&self, _: &Window, _: &App) -> AnyElement {
