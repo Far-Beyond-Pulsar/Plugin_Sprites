@@ -5,6 +5,8 @@
 //!
 //! Needs a GPU adapter (lavapipe works); skips without one.
 
+#![expect(clippy::disallowed_methods)]
+
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;

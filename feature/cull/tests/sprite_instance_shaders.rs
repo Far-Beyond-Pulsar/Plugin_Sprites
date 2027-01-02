@@ -2,6 +2,8 @@
 //! one declaration (`SPRITE_INSTANCE_SNIPPET`), as the passes build them:
 //! the cull here, the batch's draw shaders and the simulation beside it.
 
+#![expect(clippy::disallowed_methods)]
+
 #[test]
 fn the_sprite_shaders_validate_with_the_instance_row() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

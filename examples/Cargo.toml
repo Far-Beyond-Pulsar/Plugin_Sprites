@@ -6,6 +6,10 @@ publish = false
 description = "The sprites plugin's standalone hosts on Helio: 2D sprite demos"
 build = "build.rs"
 
+[package.metadata.cargo-shear]
+# Named only by what the macros expand to.
+ignored = ["pulsar_reflection"]
+
 [features]
 # `#[derive(SceneStore)]` (the plugin's rows in `common.rs`) checks the
 # deriving crate's own `gpu` feature.
