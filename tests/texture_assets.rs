@@ -7,6 +7,8 @@
 //! global. No GPU: the mirror's upload of the bound image is covered by the
 //! sprite render acceptance test (`ui_level_editor/tests/render_acceptance.rs`).
 
+#![expect(clippy::disallowed_methods)]
+
 use std::path::Path;
 use std::time::Duration;
 

@@ -151,7 +151,7 @@ mod tests {
     /// origin moves. The overlay's framing is fixed on the screen.
     #[test]
     fn the_2d_world_is_placed_relative_to_the_frame_origin() {
-        assert!(SPRITE2D_PLACEMENT.follows_origin);
-        assert!(!SPRITE_PLACEMENT.follows_origin);
+        const { assert!(SPRITE2D_PLACEMENT.follows_origin) };
+        const { assert!(!SPRITE_PLACEMENT.follows_origin) };
     }
 }
