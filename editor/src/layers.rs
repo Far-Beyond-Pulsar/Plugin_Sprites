@@ -158,17 +158,14 @@ pub fn changes(sprites: &[SpriteRef], op: &LayerOp) -> Vec<Change> {
 
 /// Every 2D sprite and tilemap of the level.
 pub fn sprites(world: &World) -> Vec<SpriteRef> {
-    let mut found: Vec<_> = world
+    let tilemaps = world
+        .query::<&Tilemap2DComponent>()
+        .map(|(instance, tilemap)| (instance, tilemap.sorting_layer));
+    let found = world
         .query::<&Sprite2DComponent>()
         .map(|(instance, sprite)| (instance, sprite.sorting_layer))
-        .collect();
-    found.extend(
-        world
-            .query::<&Tilemap2DComponent>()
-            .map(|(instance, tilemap)| (instance, tilemap.sorting_layer)),
-    );
+        .chain(tilemaps);
     let mut sprites: Vec<SpriteRef> = found
-        .into_iter()
         .filter_map(|(instance, layer)| {
             let owner = pulsar_scene_model::attachments::owner_of(world, instance)?;
             let component_index = pulsar_scene_model::attachments::instances(world, owner)
