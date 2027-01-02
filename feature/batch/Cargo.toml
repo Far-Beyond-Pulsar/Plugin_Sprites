@@ -15,15 +15,12 @@ gpu = [
     "dep:helio-settings",
     "dep:helio-feature-api",
     "dep:helio-pass-sprite-cull",
-    "dep:pulsar_reflection",
     "dep:helio-core",
     "dep:helio-mats",
     "dep:wgpu",
     "dep:bytemuck",
     "dep:glam",
-    "dep:log",
     "dep:pulsar_scenedb",
-    "dep:serde_json",
 ]
 
 [dependencies]
@@ -32,15 +29,12 @@ helio-frame-api = { workspace = true, optional = true }
 helio-settings = { workspace = true, optional = true }
 helio-feature-api = { workspace = true, optional = true }
 helio-pass-sprite-cull = { workspace = true, optional = true }
-pulsar_reflection = { workspace = true, optional = true }
 helio-core = { workspace = true, optional = true }
 helio-mats = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }
 bytemuck = { workspace = true, features = ["derive"], optional = true }
 glam = { workspace = true, optional = true }
-log = { workspace = true, optional = true }
 pulsar_scenedb = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
 naga = { workspace = true, features = ["wgsl-in"] }

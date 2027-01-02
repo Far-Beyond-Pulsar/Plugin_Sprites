@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "2D sprites (pulsar.sprites): the sprite component, its rows, image binding and scene rows, and the plugin's Helio feature set"
 
+[package.metadata.cargo-shear]
+# Named only by what the macros expand to.
+ignored = ["gpui", "pulsar_reflection", "ui_common"]
+
 # The plugin's root crate (`sprites_plugin`) links it and submits its
 # component class, texture binding, scene rows and render feature.
 [lib]
